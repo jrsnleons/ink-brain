@@ -28,7 +28,10 @@ export const HIGHLIGHTER_ALPHA = 0.35;
 export const HIGHLIGHTER_ALPHA_DARK = 0.7;
 export const HIGHLIGHTER_DARK_LIGHTEN = 0.3;
 /** Pen base sizes (page units) for the three toolbar steps. */
-export const PEN_SIZES = [3, 5, 8] as const;
+export const PEN_SIZES = [1, 1.6, 2.4, 3.6, 5.5] as const;
+/** Index of the default pen size (1.6). */
+export const DEFAULT_PEN_STEP = 1;
+export const PEN_SIZE_LABELS = ["Extra fine", "Fine", "Medium", "Bold", "Extra bold"] as const;
 /** Highlighter widths (page units) for the three toolbar steps. */
 export const HIGHLIGHTER_SIZES = [11, 18, 28] as const;
 
@@ -49,9 +52,10 @@ export function getOutline(stroke: Stroke): number[][] {
       simulatePressure: false,
     });
   }
+  // Fine pens thin less so light pressure does not make the line vanish (about 0.5 units at the lightest).
   return getStroke(pts, {
-    size: stroke.size,
-    thinning: 0.6,
+    size: Math.max(stroke.size, 1),
+    thinning: stroke.size < 3 ? 0.5 : 0.6,
     smoothing: 0.5,
     streamline: 0.4,
     simulatePressure: !hasRealPressure(stroke.points),
