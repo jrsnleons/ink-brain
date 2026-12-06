@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { PaperId, PatternId } from "@/lib/paper";
-import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
+import { PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
+import { PAGE_GAP, pageHeightAt, pageTops } from "@/lib/viewport/layout";
 import {
-  PAGE_GAP,
-  PAGE_STRIDE,
   ViewEngine,
   type CanvasTool,
   type EngineConfig,
@@ -21,6 +20,8 @@ export interface ViewportCanvasProps {
   mode: ViewMode;
   /** Strokes per page, in page units. Freeform uses only page 0. */
   pages: Stroke[][];
+  /** Page heights in page units (default PAGE_HEIGHT each). A long journal entry is a single tall page. */
+  pageHeights?: number[];
   onChange(pageIndex: number, strokes: Stroke[]): void;
   paper: PaperId;
   pattern: PatternId;
@@ -58,6 +59,7 @@ function buildConfig(p: ViewportCanvasProps, hud: (h: HudInfo) => void, latest: 
     paper: p.paper,
     pattern: p.pattern,
     pages: p.pages,
+    pageHeights: p.pageHeights,
     tool: p.tool,
     color: p.color,
     size: p.size,
@@ -127,6 +129,7 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
   }, [viewport]);
 
   const mode = props.mode;
+  const tops = pageTops(props.pageHeights, props.pages.length);
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
       <div
@@ -154,7 +157,7 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
                   role="separator"
                   aria-label={`Page ${i + 1}`}
                   className="absolute flex items-center justify-center gap-3 text-[#9A9A9A]"
-                  style={{ left: 0, top: i * PAGE_STRIDE - PAGE_GAP, width: PAGE_WIDTH, height: PAGE_GAP, fontSize: 15 }}
+                  style={{ left: 0, top: tops[i] - PAGE_GAP, width: PAGE_WIDTH, height: PAGE_GAP, fontSize: 15 }}
                 >
                   Page {i + 1}
                 </div>
@@ -165,9 +168,9 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
                 data-page-index={i}
                 style={{
                   left: 0,
-                  top: mode === "pages" ? i * PAGE_STRIDE : 0,
+                  top: mode === "pages" ? tops[i] : 0,
                   width: PAGE_WIDTH,
-                  height: PAGE_HEIGHT,
+                  height: pageHeightAt(props.pageHeights, i),
                   containerType: "inline-size",
                 }}
               >

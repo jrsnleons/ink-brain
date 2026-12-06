@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PAPERS, PATTERNS, type PaperId, type PatternId } from "@/lib/paper";
+import { PAPERS, PATTERNS, effectivePattern, type PaperId, type PatternId } from "@/lib/paper";
 import { ACCENT_TOKEN, HIGHLIGHTER_SIZES, INK_TOKEN, PEN_SIZES, PEN_SIZE_LABELS, resolveColor } from "@/lib/ink/render";
 import type { CanvasTool } from "./InkCanvas";
 
@@ -317,10 +317,10 @@ export function Toolbar(p: ToolbarProps) {
                   key={pt.id}
                   type="button"
                   aria-label={`${pt.label} pattern`}
-                  aria-pressed={p.pattern === pt.id}
+                  aria-pressed={effectivePattern(p.pattern) === pt.id}
                   onClick={() => p.onPattern(pt.id)}
                   className={`h-11 rounded-xl text-sm font-medium ${
-                    p.pattern === pt.id ? "bg-[#1C1C1C] text-white" : "text-[#BDBDBD] hover:bg-[#141414]"
+                    effectivePattern(p.pattern) === pt.id ? "bg-[#1C1C1C] text-white" : "text-[#BDBDBD] hover:bg-[#141414]"
                   }`}
                 >
                   {pt.label}

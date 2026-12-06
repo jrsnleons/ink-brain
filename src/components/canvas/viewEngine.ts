@@ -4,7 +4,7 @@
 // crisp at any zoom and angle. Strokes are kept in page units (per page); the viewport only changes how they
 // are shown. Pointer positions are mapped back with the inverse transform, so the pen lands under the nib.
 import type { PaperId, PatternId } from "@/lib/paper";
-import { PAPERS } from "@/lib/paper";
+import { PAPERS, effectivePattern } from "@/lib/paper";
 import { drawBackground } from "@/lib/ink/pattern";
 import { boundsIntersect, drawStrokeCached, strokeBounds, strokesBounds, type Bounds } from "@/lib/ink/cache";
 import { INK_TOKEN, drawStroke } from "@/lib/ink/render";
@@ -12,6 +12,7 @@ import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
 import { simplifyPoints } from "@/lib/ink/simplify";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke, type Viewport } from "@/lib/ink/types";
 import { drawInfiniteBackground } from "@/lib/viewport/background";
+import { columnHeight, pageHeightAt, pageIndexAtY, pageTops, sameHeights } from "@/lib/viewport/layout";
 import {
   FREEFORM_SCALE_RANGE,
   PAGE_SCALE_RANGE,
@@ -36,9 +37,7 @@ import {
 export type CanvasTool = "pen" | "highlighter" | "eraser";
 export type ViewMode = "pages" | "freeform";
 
-/** World-space gap between stacked pages. */
-export const PAGE_GAP = 48;
-export const PAGE_STRIDE = PAGE_HEIGHT + PAGE_GAP;
+export { PAGE_GAP } from "@/lib/viewport/layout";
 const SIDE_MARGIN = 12;
 const SETTLE_MS = 200;
 const HUD_MS = 90;
@@ -75,6 +74,8 @@ export interface EngineConfig {
   paper: PaperId;
   pattern: PatternId;
   pages: Stroke[][];
+  /** Height of each page in page units (default PAGE_HEIGHT). A long journal entry is one tall page. */
+  pageHeights?: number[];
   tool: CanvasTool;
   color?: string;
   size?: number;
@@ -212,6 +213,7 @@ export class ViewEngine {
         this.notifyData();
       }
     }
+    if (!sameHeights(cfg.pageHeights, prev.pageHeights)) this.dirtyView = true;
     if (cfg.paper !== prev.paper || cfg.pattern !== prev.pattern || cfg.mode !== prev.mode) {
       this.dirtyView = true;
       if (cfg.mode !== prev.mode) this.relayout();
@@ -290,8 +292,19 @@ export class ViewEngine {
   }
 
   private columnHeight(): number {
-    const n = Math.max(1, this.data.length);
-    return n * PAGE_HEIGHT + (n - 1) * PAGE_GAP;
+    return columnHeight(this.cfg.pageHeights, this.data.length);
+  }
+
+  private tops(): number[] {
+    return pageTops(this.cfg.pageHeights, this.data.length);
+  }
+
+  private topOf(i: number): number {
+    return this.cfg.mode === "pages" ? (this.tops()[i] ?? 0) : 0;
+  }
+
+  private heightOf(i: number): number {
+    return pageHeightAt(this.cfg.pageHeights, i);
   }
 
   private clampView(v: Viewport): Viewport {
@@ -324,13 +337,13 @@ export class ViewEngine {
   /** Fit width with the top of page `i` at the top of the view. */
   private fitPage(i: number): Viewport {
     const size = this.size!;
-    const fw = fitWidth(size, PAGE_WIDTH, { margin: SIDE_MARGIN, maxWidth: this.cfg.maxPageWidth, top: i * PAGE_STRIDE });
+    const fw = fitWidth(size, PAGE_WIDTH, { margin: SIDE_MARGIN, maxWidth: this.cfg.maxPageWidth, top: this.tops()[i] ?? 0 });
     return { x: fw.x, y: fw.y, scale: 1, rotation: 0 };
   }
 
   private currentPage(): number {
     if (this.cfg.mode !== "pages" || !this.v) return 0;
-    return clamp(Math.floor((this.v.y + PAGE_GAP / 2) / PAGE_STRIDE), 0, Math.max(0, this.data.length - 1));
+    return clamp(pageIndexAtY(this.tops(), this.v.y), 0, Math.max(0, this.data.length - 1));
   }
 
   // -------------------------------------------------------------------------
@@ -411,7 +424,11 @@ export class ViewEngine {
   private reset(): void {
     if (!this.size) return;
     if (this.cfg.mode === "pages") {
-      this.setViewport(this.fitPage(this.currentPage()), true);
+      const i = this.currentPage();
+      const fit = this.fitPage(i);
+      // A tall page (long journal entry): fit the width and straighten, but stay where you are along it.
+      const tall = this.heightOf(i) > PAGE_HEIGHT && this.v;
+      this.setViewport(tall ? { ...fit, y: Math.max(fit.y, this.v!.y) } : fit, true);
     } else {
       this.fitAll();
     }
@@ -450,10 +467,11 @@ export class ViewEngine {
   /** The page under a world point, and the point in that page's own units. */
   private pageAt(wx: number, wy: number): { page: number; x: number; y: number } | null {
     if (this.cfg.mode === "freeform") return { page: 0, x: wx, y: wy };
-    const i = Math.floor((wy + PAGE_GAP / 2) / PAGE_STRIDE);
+    const tops = this.tops();
+    const i = pageIndexAtY(tops, wy);
     if (i < 0 || i >= this.data.length) return null;
-    const ly = wy - i * PAGE_STRIDE;
-    if (ly < 0 || ly > PAGE_HEIGHT || wx < 0 || wx > PAGE_WIDTH) return null;
+    const ly = wy - tops[i];
+    if (ly < 0 || ly > this.heightOf(i) || wx < 0 || wx > PAGE_WIDTH) return null;
     return { page: i, x: wx, y: ly };
   }
 
@@ -613,7 +631,7 @@ export class ViewEngine {
       const [lx, ly] = this.local(ev);
       const [wx, wy] = this.toWorld(lx, ly);
       const x = wx;
-      const y = this.cfg.mode === "freeform" ? wy : wy - a.page * PAGE_STRIDE;
+      const y = wy - this.topOf(a.page);
       if (a.mode === "eraser") this.eraseTo(a, x, y);
       else a.points.push({ x, y, pressure: this.pressure(ev), t: Math.max(0, Math.round(ev.timeStamp - a.t0)) });
     }
@@ -822,7 +840,7 @@ export class ViewEngine {
     const ctx = canvas.getContext("2d");
     if (!ctx || !this.v || !this.size) return null;
     const [a, b, c, d, e, f] = pageMatrix(this.abs(this.v), this.size);
-    const oy = this.cfg.mode === "pages" ? i * PAGE_STRIDE : 0;
+    const oy = this.topOf(i);
     const k = this.dpr;
     ctx.setTransform(a * k, b * k, c * k, d * k, (e + c * oy) * k, (f + d * oy) * k);
     return ctx;
@@ -832,9 +850,10 @@ export class ViewEngine {
     if (this.cfg.mode === "freeform") return [0];
     const box = viewBounds(this.abs(this.v!), this.size!, 4);
     const out: number[] = [];
+    const tops = this.tops();
     for (let i = 0; i < this.data.length; i++) {
-      const top = i * PAGE_STRIDE;
-      if (top <= box.y + box.h && top + PAGE_HEIGHT >= box.y && box.x <= PAGE_WIDTH && box.x + box.w >= 0) out.push(i);
+      const top = tops[i];
+      if (top <= box.y + box.h && top + this.heightOf(i) >= box.y && box.x <= PAGE_WIDTH && box.x + box.w >= 0) out.push(i);
     }
     return out;
   }
@@ -851,14 +870,17 @@ export class ViewEngine {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
     const radius = 18;
+    const box = viewBounds(abs, this.size!, 4);
     for (const i of this.visiblePages()) {
       const p = this.pageCtx(c, i);
       if (!p) continue;
+      const h = this.heightOf(i);
+      const top = this.topOf(i);
       p.save();
       p.beginPath();
-      roundedRect(p, PAGE_WIDTH, PAGE_HEIGHT, radius);
+      roundedRect(p, PAGE_WIDTH, h, radius);
       p.clip();
-      drawBackground(p, this.cfg.paper, this.cfg.pattern, PAGE_WIDTH, PAGE_HEIGHT);
+      drawBackground(p, this.cfg.paper, effectivePattern(this.cfg.pattern), PAGE_WIDTH, h, { y0: box.y - top, y1: box.y + box.h - top });
       p.restore();
     }
   }
@@ -880,12 +902,12 @@ export class ViewEngine {
     for (const i of this.visiblePages()) {
       const ctx = this.pageCtx(c, i);
       if (!ctx) continue;
-      const oy = this.cfg.mode === "pages" ? i * PAGE_STRIDE : 0;
+      const oy = this.topOf(i);
       const local: Bounds = { x: view.x, y: view.y - oy, w: view.w, h: view.h };
       ctx.save();
       if (this.cfg.mode === "pages") {
         ctx.beginPath();
-        roundedRect(ctx, PAGE_WIDTH, PAGE_HEIGHT, 18);
+        roundedRect(ctx, PAGE_WIDTH, this.heightOf(i), 18);
         ctx.clip();
       }
       for (const s of this.pageStrokes(i)) {
@@ -905,7 +927,7 @@ export class ViewEngine {
     ctx.save();
     if (this.cfg.mode === "pages") {
       ctx.beginPath();
-      roundedRect(ctx, PAGE_WIDTH, PAGE_HEIGHT, 18);
+      roundedRect(ctx, PAGE_WIDTH, this.heightOf(page), 18);
       ctx.clip();
     }
     drawStrokeCached(ctx, stroke, this.cfg.paper);
@@ -926,7 +948,7 @@ export class ViewEngine {
     ctx.save();
     if (this.cfg.mode === "pages") {
       ctx.beginPath();
-      ctx.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+      ctx.rect(0, 0, PAGE_WIDTH, this.heightOf(a.page));
       ctx.clip();
     }
     if (a.mode === "eraser") {
@@ -953,6 +975,6 @@ export class ViewEngine {
   /** Test/debug helper: screen position of a page point. */
   pageToLocal(page: number, x: number, y: number): [number, number] | null {
     if (!this.v || !this.size) return null;
-    return pageToScreen(this.abs(this.v), this.size, x, y + (this.cfg.mode === "pages" ? page * PAGE_STRIDE : 0));
+    return pageToScreen(this.abs(this.v), this.size, x, y + this.topOf(page));
   }
 }

@@ -1,6 +1,6 @@
 // Paper pattern for the infinite freeform canvas: drawn only for what is in view, at any zoom and angle.
-import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
-import { DOT_RADIUS, DOT_SPACING, GRID_SPACING, RULE_SPACING } from "@/lib/ink/pattern";
+import { PAPERS, effectivePattern, type PaperId, type PatternId } from "@/lib/paper";
+import { DOT_RADIUS, DOT_SPACING, GRID_SPACING } from "@/lib/ink/pattern";
 import type { Viewport } from "@/lib/ink/types";
 import { pageMatrix, viewBounds, type Size } from "./transform";
 
@@ -21,12 +21,13 @@ export function patternStep(base: number, scale: number, minPx = 14): { step: nu
 export function drawInfiniteBackground(
   ctx: CanvasRenderingContext2D,
   paperId: PaperId,
-  pattern: PatternId,
+  patternId: PatternId,
   v: Viewport,
   size: Size,
   dpr: number,
 ): void {
   const paper = PAPERS[paperId];
+  const pattern = effectivePattern(patternId);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = paper.page;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -59,8 +60,7 @@ export function drawInfiniteBackground(
       ctx.fill();
     }
   } else {
-    const base = pattern === "lined" ? RULE_SPACING : GRID_SPACING;
-    const { step, fade } = patternStep(base, v.scale, 10);
+    const { step, fade } = patternStep(GRID_SPACING, v.scale, 10);
     ctx.strokeStyle = paper.rule;
     ctx.globalAlpha = fade;
     ctx.lineWidth = Math.max(1.5, 1 / v.scale);

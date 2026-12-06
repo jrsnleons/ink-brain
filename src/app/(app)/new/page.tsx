@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/shell/Placeholder";
 import { PenIcon } from "@/components/shell/icons";
 import { getStore, type NoteType } from "@/lib/data";
 import { journalTitle, setDearGod } from "@/lib/journal";
-import { PAPERS, PATTERNS, type PaperId, type PatternId } from "@/lib/paper";
+import { PAPERS, PATTERNS, effectivePattern, type PaperId, type PickablePattern } from "@/lib/paper";
 import { parseYouTubeId, thumbnailUrl, watchUrl } from "@/lib/youtube";
 
 type Creatable = "quick" | "journal" | "freeform" | "video";
@@ -16,14 +16,14 @@ const TYPES: {
   id: Creatable;
   label: string;
   desc: string;
-  pattern: PatternId;
+  pattern: PickablePattern;
   paper: PaperId;
   text: string;
 }[] = [
-  { id: "quick", label: "Quick note", desc: "Catch a thought before it is gone", pattern: "grid", paper: "white", text: "Remember to…" },
-  { id: "journal", label: "Journal", desc: "Prayers and long entries. “Dear God, …”", pattern: "lined", paper: "sepia", text: "Dear God," },
+  { id: "quick", label: "Quick note", desc: "Catch a thought before it is gone", pattern: "dotted", paper: "white", text: "Remember to…" },
+  { id: "journal", label: "Journal", desc: "One long page that keeps growing as you write. “Dear God, …”", pattern: "dotted", paper: "sepia", text: "Dear God," },
   { id: "freeform", label: "Freeform", desc: "Sermon notes and mind maps on an endless canvas", pattern: "dotted", paper: "white", text: "Sermon — " },
-  { id: "video", label: "Watch & write", desc: "A YouTube video beside your notes", pattern: "lined", paper: "white", text: "Notes on the video…" },
+  { id: "video", label: "Watch & write", desc: "A YouTube video beside your notes", pattern: "grid", paper: "white", text: "Notes on the video…" },
 ];
 
 const LATER = [
@@ -40,14 +40,11 @@ const PAPER_DESC: Record<PaperId, string> = {
 const DOT: Record<PaperId, string> = { sepia: "#C4AE85", white: "#C9C4B8", black: "#34343A" };
 const MUTED: Record<PaperId, string> = { sepia: "#6B5A43", white: "#66625A", black: "#9A9A9A" };
 
-function patternStyle(kind: PatternId, paper: PaperId, big: boolean): CSSProperties {
+function patternStyle(kind: PickablePattern, paper: PaperId, big: boolean): CSSProperties {
   const rule = PAPERS[paper].rule;
   const dot = DOT[paper];
-  const g = big ? 40 : 14;
   const cell = big ? 24 : 12;
   switch (kind) {
-    case "lined":
-      return { backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${g - 1}px, ${rule} ${g - 1}px ${g}px)` };
     case "dotted":
       return { backgroundImage: `radial-gradient(${dot} 1.3px, transparent 1.8px)`, backgroundSize: `${cell}px ${cell}px` };
     case "grid":
@@ -82,14 +79,14 @@ function NewNoteForm() {
   const [link, setLink] = useState("");
   const canPaste = useSyncExternalStore(noopSubscribe, () => !!navigator.clipboard?.readText, () => false);
   const [paperChoice, setPaperChoice] = useState<PaperId | null>(null);
-  const [patternChoice, setPatternChoice] = useState<PatternId | null>(null);
+  const [patternChoice, setPatternChoice] = useState<PickablePattern | null>(null);
   const [dear, setDear] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const def = TYPES.find((t) => t.id === type)!;
   const paper = paperChoice ?? def.paper;
-  const pattern = patternChoice ?? def.pattern;
+  const pattern = effectivePattern(patternChoice ?? def.pattern);
   const p = PAPERS[paper];
   const dateLabel = new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
@@ -228,7 +225,7 @@ function NewNoteForm() {
           <h2 id="pattern-title" className={sectionTitle}>
             Paper pattern
           </h2>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-3 gap-2.5">
             {PATTERNS.map((q) => {
               const on = q.id === pattern;
               return (
@@ -306,7 +303,7 @@ function NewNoteForm() {
             </span>
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium">Start with “Dear God,”</span>
-              <span className="text-xs text-text-muted">A faint salutation printed at the top of the first page</span>
+              <span className="text-xs text-text-muted">A faint salutation printed at the top of the page</span>
             </span>
           </button>
         )}

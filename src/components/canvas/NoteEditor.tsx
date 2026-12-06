@@ -5,13 +5,24 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiError } from "@/lib/ai/client";
 import { renderPageForAI } from "@/lib/ai/render";
-import type { ReadQuality } from "@/lib/ai/types";
+import type { ReadBlock, ReadQuality } from "@/lib/ai/types";
 import { useAuth } from "@/lib/auth";
 import { matchBlocks } from "@/lib/blocks";
 import { getKnowledgeStore, getStore, type Block, type Note, type NotesStore } from "@/lib/data";
 import { getReader } from "@/lib/reader";
 import { useFocusMode } from "@/components/shell/FocusMode";
 import { getDearGod, touchesPageBottom } from "@/lib/journal";
+import {
+  SLICE_SIZE,
+  grownHeight,
+  isLongJournal,
+  mergeSliceBlocks,
+  planSlices,
+  sliceStrokes,
+  strokeSpan,
+  strokesMaxY,
+  type Span,
+} from "@/lib/journalLong";
 import { AreasOverlay } from "@/components/note/AreasOverlay";
 import { BlockSheet } from "@/components/note/BlockSheet";
 import { ConvertIcon, FocusIcon, InkPenIcon, MoreIcon, RefreshIcon, SlidersIcon, TextLinesIcon } from "@/components/note/noteIcons";
@@ -116,6 +127,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
   const [pageIds, setPageIds] = useState<Array<string | undefined>>([]);
+  // Height of each page in page units. A long journal entry is page 0 with a height that grows as you write.
+  const [pageHeights, setPageHeights] = useState<number[]>([]);
+  const pageHeightsRef = useRef<number[]>([]);
   const [dearGod, setDearGodOn] = useState(false);
   const { focus, setFocus } = useFocusMode();
   const [viewport, setViewport] = useState<Viewport | null>(null);
@@ -181,10 +195,14 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         const count = Math.max(1, ...pages.map((p) => p.index + 1));
         const strokes: Pages = Array.from({ length: count }, (): Stroke[] => []);
         const ids: Array<string | undefined> = [];
+        const heights: number[] = Array.from({ length: count }, () => PAGE_HEIGHT);
         for (const p of pages) {
           strokes[p.index] = p.strokes ?? [];
           ids[p.index] = p.id;
+          if (n.type === "journal" && p.height > 0) heights[p.index] = p.height;
         }
+        pageHeightsRef.current = heights;
+        setPageHeights(heights);
         pageIdsRef.current = ids;
         setPageIds(ids.slice());
         savedRef.current = strokes.slice();
@@ -235,7 +253,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           note_id: id,
           index: i,
           strokes,
-          ...(noteRef.current?.type === "freeform" ? freeformPageSize(strokes) : { width: PAGE_WIDTH, height: PAGE_HEIGHT }),
+          ...(noteRef.current?.type === "freeform"
+            ? freeformPageSize(strokes)
+            : { width: PAGE_WIDTH, height: pageHeightsRef.current[i] ?? PAGE_HEIGHT }),
         });
         const isNew = pageIdsRef.current[i] !== saved.id;
         pageIdsRef.current[i] = saved.id;
@@ -315,36 +335,54 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         if (!pageId) throw new Error("Could not save the page before reading it");
 
         // A freeform canvas has no page edge: send the written region, scaled to the AI limits.
-        let region: AiRegion | null = null;
-        let rendered: { image: string; width: number; height: number };
-        if (n.type === "freeform") {
-          const r = await renderFreeformForAI(strokes);
-          region = r.region;
-          rendered = r;
-        } else {
-          rendered = await renderPageForAI(strokes, PAGE_WIDTH, PAGE_HEIGHT);
-        }
+        // A long journal page is read in 1000 x 1414 slices from the top down, one call each.
         const existingTags = (await kstore.listTags()).map((t) => t.name);
-        const res = await getReader()({
-          image: rendered.image,
-          width: rendered.width,
-          height: rendered.height,
-          quality,
-          noteType: n.type,
-          existingTags,
-        });
+        const reader = getReader();
+        const long = isLongJournal(n.type, pagesRef.current.length);
+        let region: AiRegion | null = null;
+        let read: ReadBlock[];
+        if (long) {
+          const spans = strokes.filter((s) => s.tool !== "highlighter").map(strokeSpan).filter((x): x is Span => x !== null);
+          const slices = planSlices(spans);
+          const results: Array<{ slice: (typeof slices)[number]; blocks: ReadBlock[] }> = [];
+          for (let k = 0; k < slices.length; k++) {
+            if (slices.length > 1) showToast("progress", `Reading part ${k + 1} of ${slices.length}…`);
+            const img = await renderPageForAI(sliceStrokes(strokes, slices[k]), SLICE_SIZE.width, SLICE_SIZE.height);
+            const r = await reader({ image: img.image, width: img.width, height: img.height, quality, noteType: n.type, existingTags });
+            results.push({ slice: slices[k], blocks: r.blocks });
+          }
+          read = mergeSliceBlocks(results);
+        } else {
+          let rendered: { image: string; width: number; height: number };
+          if (n.type === "freeform") {
+            const r = await renderFreeformForAI(strokes);
+            region = r.region;
+            rendered = r;
+          } else {
+            rendered = await renderPageForAI(strokes, PAGE_WIDTH, PAGE_HEIGHT);
+          }
+          const res = await reader({
+            image: rendered.image,
+            width: rendered.width,
+            height: rendered.height,
+            quality,
+            noteType: n.type,
+            existingTags,
+          });
+          read = res.blocks;
+        }
         lastReadRef.current[index] = strokes;
-        if (res.blocks.length === 0) {
+        if (read.length === 0) {
           showToast("info", "No handwriting found on this page");
           return;
         }
         const old = (await kstore.listBlocks(noteIdRef.current)).filter((b) => b.page_id === pageId);
         // Boxes come back in the rendered image's pixels; map them to canvas units before saving.
-        const found = region ? res.blocks.map((b) => ({ ...b, bbox: bboxToWorld(b.bbox, region) })) : res.blocks;
+        const found = region ? read.map((b) => ({ ...b, bbox: bboxToWorld(b.bbox, region) })) : read;
         const saved = await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, found));
         await knRef.current.syncVerseRefs(saved);
         await knRef.current.reload();
-        showToast("info", `Converted to text · ${res.blocks.length} ${res.blocks.length === 1 ? "paragraph" : "paragraphs"}`);
+        showToast("info", `Converted to text · ${read.length} ${read.length === 1 ? "paragraph" : "paragraphs"}`);
       } catch (err) {
         if (err instanceof AiError) {
           if (err.code === "unauthorized") {
@@ -391,21 +429,32 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
 
   const commitPage = useCallback(
     (index: number, strokes: Stroke[]) => {
+      const cur = pagesRef.current;
+      const type = noteRef.current?.type ?? "";
+      const last = strokes[strokes.length - 1];
+      const added = strokes.length > (cur[index]?.length ?? 0);
+      let addBlankPage = false;
+      if (added && last && type === "journal") {
+        if (isLongJournal(type, cur.length)) {
+          // A long journal entry is one tall page: a stroke ending near the bottom makes it longer.
+          const h0 = pageHeightsRef.current[0] ?? PAGE_HEIGHT;
+          const grown = grownHeight(h0, strokesMaxY([last]));
+          if (grown !== h0) {
+            pageHeightsRef.current = [grown];
+            setPageHeights([grown]);
+          }
+        } else if (index === cur.length - 1 && touchesPageBottom(last.points, PAGE_HEIGHT)) {
+          // Older multi-page journals: writing in the bottom 15% of the last page adds a blank page.
+          addBlankPage = true;
+          savedRef.current[cur.length] = undefined;
+          pageHeightsRef.current[cur.length] = PAGE_HEIGHT;
+          setPageHeights(pageHeightsRef.current.slice());
+        }
+      }
       setHist((h) => {
         if (!h) return h;
         let next = h.present.map((p, i) => (i === index ? strokes : p));
-        // Journal entries grow: writing in the bottom 15% of the last page adds a blank page.
-        const last = strokes[strokes.length - 1];
-        if (
-          noteRef.current?.type === "journal" &&
-          index === h.present.length - 1 &&
-          strokes.length > (h.present[index]?.length ?? 0) &&
-          last &&
-          touchesPageBottom(last.points, PAGE_HEIGHT)
-        ) {
-          savedRef.current[next.length] = undefined;
-          next = [...next, []];
-        }
+        if (addBlankPage && next.length === cur.length) next = [...next, []];
         return pushHistory(h, next);
       });
       scheduleSave();
@@ -527,6 +576,8 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const addPage = useCallback(
     (api?: ViewApi) => {
       const index = pagesRef.current.length;
+      pageHeightsRef.current[index] = PAGE_HEIGHT;
+      setPageHeights(pageHeightsRef.current.slice());
       setHist((h) => {
         if (!h) return h;
         savedRef.current[h.present.length] = undefined;
@@ -614,10 +665,11 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const refFor = (b: Block): string => {
     const pi = Math.max(0, pageIds.indexOf(b.page_id ?? undefined));
     const n = pageBlocks(pi).findIndex((x) => x.id === b.id);
-    return `${pi + 1}.${n + 1}`;
+    return isLongJournal(note.type, pages.length) ? `${n + 1}` : `${pi + 1}.${n + 1}`;
   };
   const reading = readingPage !== null;
   const freeform = note.type === "freeform";
+  const long = isLongJournal(note.type, pages.length);
   const currentHasInk = (pages[Math.min(currentPage, pages.length - 1)] ?? []).length > 0;
 
   const segBase = "flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium md:px-3.5 md:text-sm";
@@ -784,6 +836,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           <ViewportCanvas
             mode={freeform ? "freeform" : "pages"}
             pages={freeform ? pages.slice(0, 1) : pages}
+            pageHeights={pageHeights}
             onChange={commitPage}
             paper={note.paper}
             pattern={note.pattern}
@@ -796,7 +849,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             allowRotate={freeform ? freeRotate : true}
             locked={locked}
             maxPageWidth={focus ? 860 : 1100}
-            pageLabels={note.type === "journal"}
+            pageLabels={note.type === "journal" && !long}
             onActivePage={(i) => {
               currentPageRef.current = i;
               setCurrentPage(i);
@@ -804,14 +857,21 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             renderPageOverlay={(i) => (
               <>
                 {showAreas && (
-                  <AreasOverlay blocks={pageBlocks(i)} paper={note.paper} selectedId={selectedId} onOpen={setSelectedId} />
+                  <AreasOverlay
+                    blocks={pageBlocks(i)}
+                    paper={note.paper}
+                    height={pageHeights[i] ?? PAGE_HEIGHT}
+                    selectedId={selectedId}
+                    onOpen={setSelectedId}
+                  />
                 )}
                 {i === 0 && dearGod && (
                   <span
                     aria-hidden="true"
                     data-testid="dear-god"
                     className="pointer-events-none absolute font-hand leading-none"
-                    style={{ left: "7%", top: "2.4%", fontSize: "5.5cqw", color: PAPERS[note.paper].ink, opacity: 0.4 }}
+                    // Page units (the page is 1000 wide at any size). Sits on the second dot row, from the second dot column.
+                    style={{ left: 64, top: 36, fontSize: 56, color: PAPERS[note.paper].ink, opacity: 0.4 }}
                   >
                     Dear God,
                   </span>
@@ -827,7 +887,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                 onLocked={setLocked}
                 allowRotate={freeform ? freeRotate : true}
                 onAllowRotate={onAllowRotate}
-                onAddPage={freeform ? undefined : () => addPage(info.api)}
+                onAddPage={freeform || long ? undefined : () => addPage(info.api)}
                 strokes={pages[0]}
               />
             )}
@@ -842,6 +902,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                 note={note}
                 pageInk={pages.map((s) => s.length > 0)}
                 pageIds={pageIds}
+                long={long}
                 blocks={kn.blocks}
                 blockTags={kn.blockTags}
                 tags={kn.tags}
