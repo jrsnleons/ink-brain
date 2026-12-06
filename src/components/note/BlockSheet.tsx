@@ -1,0 +1,358 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { getKnowledgeStore, type Block, type Note } from "@/lib/data";
+import { normalizeTagName, tagColor } from "@/lib/blocks";
+import { useFocusTrap } from "@/components/ui/useFocusTrap";
+import { CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
+import type { Knowledge } from "./useKnowledge";
+
+const label = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#9A9A9A]";
+/** Keeps a 32px chip looking like the design while its touch target is 44px. */
+const HIT = "relative before:absolute before:-inset-x-1 before:-inset-y-[6px] before:content-['']";
+
+function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  const clean = normalizeTagName(q);
+  const onBlock = useMemo(() => new Set(knowledge.blockTags[block.id] ?? []), [knowledge.blockTags, block.id]);
+
+  const options = useMemo(() => {
+    const matches = knowledge.tags
+      .filter((t) => !onBlock.has(t.id) && (!clean || t.name.toLowerCase().includes(clean)))
+      .slice(0, 6)
+      .map((t) => ({ key: t.id, name: t.name, create: false }));
+    const exists = knowledge.tags.some((t) => t.name.toLowerCase() === clean);
+    if (clean && !exists) matches.push({ key: "__create", name: clean, create: true });
+    return matches;
+  }, [knowledge.tags, onBlock, clean]);
+
+  const choose = (name: string) => {
+    void knowledge.addTag(block.id, name);
+    setQ("");
+    setOpen(false);
+    setActive(0);
+  };
+
+  const showList = open && options.length > 0;
+  const activeIndex = Math.min(active, Math.max(0, options.length - 1));
+  return (
+    <div className="relative" data-combobox-open={showList ? "true" : "false"}>
+      <input
+        role="combobox"
+        aria-label="Add tag"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={showList ? `${listId}-${activeIndex}` : undefined}
+        value={q}
+        placeholder="Add tag"
+        autoComplete="off"
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setOpen(true);
+            setActive((a) => Math.min(options.length - 1, a + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => Math.max(0, a - 1));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            const pick = showList ? options[activeIndex] : undefined;
+            if (pick) choose(pick.name);
+            else if (clean) choose(clean);
+          } else if (e.key === "Escape" && showList) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className="h-11 w-full rounded-xl border border-[#262626] bg-black px-3.5 text-sm text-[#EDEDED] placeholder:text-[#6B6B6B]"
+      />
+      {showList && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Tags"
+          className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-[#262626] bg-[#0D0D0D] shadow-[0_8px_30px_rgba(0,0,0,0.8)]"
+        >
+          {options.map((o, i) => (
+            <li
+              key={o.key}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === activeIndex}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(o.name);
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={`flex min-h-11 cursor-pointer items-center gap-2 px-3.5 text-sm ${
+                i === activeIndex ? "bg-[#1C1C1C] text-white" : "text-[#D6D6D6]"
+              }`}
+            >
+              {o.create ? (
+                <>
+                  <PlusSmallIcon />
+                  Create #{o.name}
+                </>
+              ) : (
+                <>
+                  <span className="size-2.5 rounded-full" style={{ background: tagColor({ name: o.name, color: null }) }} />#{o.name}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function NotePicker({ block, currentNoteId, knowledge }: { block: Block; currentNoteId: string; knowledge: Knowledge }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<Note[]>([]);
+  const linked = useMemo(
+    () => new Set(knowledge.links.filter((l) => l.from_block_id === block.id && l.to_note_id).map((l) => l.to_note_id)),
+    [knowledge.links, block.id],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => {
+      getKnowledgeStore()
+        .searchNotes(q, 8)
+        .then((list) => {
+          if (!cancelled) setResults(list);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [q]);
+
+  const shown = results.filter((n) => n.id !== currentNoteId && !linked.has(n.id));
+  return (
+    <div className="flex flex-col gap-2">
+      <input
+        type="search"
+        aria-label="Link to a note"
+        placeholder="Link to a note"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        className="h-11 w-full rounded-xl border border-[#262626] bg-black px-3.5 text-sm text-[#EDEDED] placeholder:text-[#6B6B6B]"
+      />
+      {shown.length > 0 ? (
+        <ul aria-label="Notes to link" className="m-0 flex list-none flex-col gap-1 p-0">
+          {shown.map((n) => (
+            <li key={n.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  void knowledge.addLink(block.id, n.id);
+                  setQ("");
+                }}
+                className="flex min-h-11 w-full items-center gap-2 rounded-[10px] border border-[#1C1C1C] bg-[#0D0D0D] px-3 text-left text-sm hover:bg-[#161616]"
+              >
+                <PlusSmallIcon />
+                <span className="min-w-0 flex-1 truncate">{n.title || "Untitled"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-xs text-[#9A9A9A]">{q ? "No other notes match." : "No other notes to link yet."}</p>
+      )}
+    </div>
+  );
+}
+
+export function BlockSheet(props: {
+  block: Block;
+  /** Label such as "1.2" */
+  refLabel: string;
+  noteId: string;
+  knowledge: Knowledge;
+  onClose(): void;
+}) {
+  const { block, refLabel, noteId, knowledge, onClose } = props;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  const close = useCallback(() => {
+    // Esc closes an open tag suggestion list first.
+    const combo = panelRef.current?.querySelector('[data-combobox-open="true"]');
+    if (combo) return;
+    onClose();
+  }, [onClose]);
+  useFocusTrap(panelRef, true, close);
+
+  const tagById = new Map(knowledge.tags.map((t) => [t.id, t]));
+  const real = (knowledge.blockTags[block.id] ?? []).flatMap((id) => {
+    const t = tagById.get(id);
+    return t ? [t] : [];
+  });
+  const have = new Set(real.map((t) => t.name.toLowerCase()));
+  const suggested = block.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
+  const links = knowledge.links.filter((l) => l.from_block_id === block.id);
+
+  return (
+    <div className="fixed inset-0 z-50" data-testid="block-sheet-root">
+      <div className="absolute inset-0 bg-black/60" aria-hidden="true" data-testid="block-sheet-backdrop" onClick={onClose} />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-testid="block-sheet"
+        className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-[18px] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[#1A1A1A] bg-[#050505] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_-16px_50px_rgba(0,0,0,0.9)] md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[360px] md:rounded-none md:border-l md:border-t-0 md:pb-5"
+      >
+        <span aria-hidden="true" className="mx-auto -mt-2 h-1 w-10 shrink-0 rounded-full bg-[#2A2A2A] md:hidden" />
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={titleId} className="m-0 font-serif text-lg font-semibold">
+            This paragraph
+          </h2>
+          <span className="rounded-md bg-[#161616] px-2 py-[3px] font-mono text-xs text-accent">{refLabel}</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mr-2 ml-auto flex size-11 shrink-0 items-center justify-center rounded-full text-[#BDBDBD] hover:bg-[#141414] hover:text-white"
+          >
+            <CloseIcon size={18} />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-1.5 rounded-xl border border-[#1C1C1C] bg-[#0D0D0D] px-3.5 py-3">
+          <span className={label}>Text</span>
+          <p className="m-0 line-clamp-6 whitespace-pre-wrap text-sm leading-[21px] text-[#D6D6D6]" data-testid="sheet-text">
+            {block.text || "Empty"}
+          </p>
+        </div>
+
+        <section aria-labelledby={`${titleId}-tags`} className="flex flex-col gap-3">
+          <h3 id={`${titleId}-tags`} className={`m-0 ${label}`}>
+            Tags
+          </h3>
+          {real.length > 0 ? (
+            <ul aria-label="Tags on this paragraph" className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-3 p-0">
+              {real.map((t) => {
+                const c = tagColor(t);
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => void knowledge.removeTag(block.id, t.id)}
+                      aria-label={`Remove tag ${t.name}`}
+                      className={`${HIT} flex h-8 items-center gap-1.5 rounded-2xl pl-3 pr-2 text-[13px] font-medium`}
+                      style={{ color: c, background: `${c}1F` }}
+                    >
+                      #{t.name}
+                      <CloseIcon />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="m-0 text-xs text-[#9A9A9A]">No tags yet.</p>
+          )}
+
+          {suggested.length > 0 && (
+            <div className="flex flex-col gap-3" data-testid="suggested-tags">
+              <span className="text-xs text-[#9A9A9A]">Suggested by AI · never added without you</span>
+              <ul aria-label="Suggested tags" className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-3 p-0">
+                {suggested.map((s) => (
+                  <li key={s} className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => void knowledge.acceptSuggestion(block.id, s)}
+                      aria-label={`Add suggested tag ${s}`}
+                      className={`${HIT} flex h-8 items-center gap-1.5 rounded-l-2xl border border-r-0 border-dashed border-[#4A4A4A] pl-2.5 pr-1.5 text-[13px] text-[#D6D6D6]`}
+                    >
+                      <PlusSmallIcon />#{s}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void knowledge.dismissSuggestion(block.id, s)}
+                      aria-label={`Dismiss suggestion ${s}`}
+                      className={`${HIT} flex h-8 w-8 items-center justify-center rounded-r-2xl border border-l-0 border-dashed border-[#4A4A4A] text-[#9A9A9A] hover:text-white`}
+                    >
+                      <CloseIcon size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <TagCombobox block={block} knowledge={knowledge} />
+        </section>
+
+        <section aria-labelledby={`${titleId}-links`} className="flex flex-col gap-3 border-t border-[#1A1A1A] pt-4">
+          <h3 id={`${titleId}-links`} className={`m-0 ${label}`}>
+            Links
+          </h3>
+          {links.length > 0 ? (
+            <ul aria-label="Links from this paragraph" className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {links.map((l) => {
+                const target = l.to_block_id ? knowledge.blocks.find((b) => b.id === l.to_block_id) : undefined;
+                const name = l.to_note_id
+                  ? (knowledge.linkTitles[l.to_note_id] ?? "Note")
+                  : target
+                    ? target.text.slice(0, 60) || "Paragraph"
+                    : "Paragraph in another note";
+                const href = l.to_note_id
+                  ? `/note/?id=${encodeURIComponent(l.to_note_id)}`
+                  : target
+                    ? `/note/?id=${encodeURIComponent(target.note_id)}&view=text`
+                    : null;
+                return (
+                  <li key={l.id} className="flex items-center gap-1 rounded-[10px] border border-[#1C1C1C] bg-[#0D0D0D] pl-3">
+                    <span className="shrink-0 text-[#C4B5FD]">
+                      <LinkIcon size={16} />
+                    </span>
+                    {href ? (
+                      <Link href={href} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-1 text-sm">
+                        <span className="min-w-0 flex-1 truncate">{name}</span>
+                        <span className="text-xs text-[#9A9A9A]">Open</span>
+                      </Link>
+                    ) : (
+                      <span className="flex min-h-11 min-w-0 flex-1 items-center pl-1 text-sm">
+                        <span className="truncate">{name}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void knowledge.removeLink(l.id)}
+                      aria-label={`Remove link to ${name}`}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-[10px] text-[#9A9A9A] hover:text-white"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="m-0 text-xs text-[#9A9A9A]">Not linked to anything yet.</p>
+          )}
+          <NotePicker block={block} currentNoteId={noteId} knowledge={knowledge} />
+        </section>
+      </div>
+    </div>
+  );
+}

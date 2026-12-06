@@ -1,0 +1,235 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getKnowledgeStore, getStore, type Block, type Link, type Tag } from "@/lib/data";
+import { normalizeTagName } from "@/lib/blocks";
+
+export type TagWithCount = Tag & { count: number };
+
+export interface Knowledge {
+  blocks: Block[];
+  /** tag ids per block id */
+  blockTags: Record<string, string[]>;
+  tags: TagWithCount[];
+  links: Link[];
+  /** note id -> title, for the notes that blocks link to */
+  linkTitles: Record<string, string>;
+  reload(): Promise<void>;
+  setText(blockId: string, text: string): void;
+  flushText(): Promise<void>;
+  acceptSuggestion(blockId: string, name: string): Promise<void>;
+  dismissSuggestion(blockId: string, name: string): Promise<void>;
+  removeTag(blockId: string, tagId: string): Promise<void>;
+  addTag(blockId: string, rawName: string): Promise<void>;
+  addLink(blockId: string, noteId: string): Promise<void>;
+  removeLink(linkId: string): Promise<void>;
+}
+
+const TEXT_DELAY = 600;
+
+/** Blocks, tags and links of one note, plus the actions the text view and block sheet use. */
+export function useKnowledge(noteId: string, enabled: boolean, notify: (message: string) => void): Knowledge {
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [blockTags, setBlockTagsState] = useState<Record<string, string[]>>({});
+  const [tags, setTags] = useState<TagWithCount[]>([]);
+  const [links, setLinks] = useState<Link[]>([]);
+  const [linkTitles, setLinkTitles] = useState<Record<string, string>>({});
+
+  const blocksRef = useRef<Block[]>([]);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingText = useRef(new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>());
+  const notifyRef = useRef(notify);
+  useEffect(() => {
+    notifyRef.current = notify;
+  });
+
+  const reload = useCallback(async () => {
+    const store = getKnowledgeStore();
+    const [b, bt, t, l] = await Promise.all([
+      store.listBlocks(noteId),
+      store.listBlockTags(noteId),
+      store.listTags(),
+      store.listLinks(noteId),
+    ]);
+    // Keep text the user is typing right now: the debounced write has not landed yet.
+    const merged = b.map((x) => {
+      const p = pendingText.current.get(x.id);
+      return p ? { ...x, text: p.text } : x;
+    });
+    blocksRef.current = merged;
+    setBlocks(merged);
+    setBlockTagsState(bt);
+    setTags(t);
+    setLinks(l);
+    const ids = [...new Set(l.flatMap((x) => (x.to_note_id ? [x.to_note_id] : [])))];
+    const notes = await Promise.all(ids.map((id) => getStore().getNote(id).catch(() => null)));
+    setLinkTitles(Object.fromEntries(ids.map((id, i) => [id, notes[i]?.title || "Untitled"])));
+  }, [noteId]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    reload().catch((err) => console.error("load blocks failed", err));
+  }, [enabled, reload]);
+
+  /** Run actions one after another so quick taps do not race on the same block. */
+  const run = useCallback(
+    (fn: () => Promise<void>, failure: string) => {
+      const next = queueRef.current.then(async () => {
+        try {
+          await fn();
+        } catch (err) {
+          console.error(err);
+          notifyRef.current(err instanceof Error && err.message ? err.message : failure);
+          await reload().catch(() => {});
+        }
+      });
+      queueRef.current = next;
+      return next;
+    },
+    [reload],
+  );
+
+  const writeText = useCallback(async (blockId: string, text: string) => {
+    try {
+      await getKnowledgeStore().updateBlock(blockId, { text });
+    } catch (err) {
+      console.error(err);
+      notifyRef.current("Could not save your edit");
+    }
+  }, []);
+
+  const setText = useCallback(
+    (blockId: string, text: string) => {
+      blocksRef.current = blocksRef.current.map((b) => (b.id === blockId ? { ...b, text } : b));
+      setBlocks(blocksRef.current);
+      const prev = pendingText.current.get(blockId);
+      if (prev) clearTimeout(prev.timer);
+      const timer = setTimeout(() => {
+        pendingText.current.delete(blockId);
+        void writeText(blockId, text);
+      }, TEXT_DELAY);
+      pendingText.current.set(blockId, { text, timer });
+    },
+    [writeText],
+  );
+
+  const flushText = useCallback(async () => {
+    const entries = [...pendingText.current.entries()];
+    pendingText.current.clear();
+    await Promise.all(
+      entries.map(([id, p]) => {
+        clearTimeout(p.timer);
+        return writeText(id, p.text);
+      }),
+    );
+  }, [writeText]);
+
+  // Do not lose an edit when leaving the note or hiding the tab.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void flushText();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onHide);
+      void flushText();
+    };
+  }, [flushText]);
+
+  const blockById = (id: string) => blocksRef.current.find((b) => b.id === id);
+
+  const acceptSuggestion = useCallback(
+    (blockId: string, name: string) =>
+      run(async () => {
+        const store = getKnowledgeStore();
+        const clean = normalizeTagName(name);
+        if (!clean) return;
+        const tag = await store.createTag(clean);
+        const current = (await store.listBlockTags(noteId))[blockId] ?? [];
+        await store.setBlockTags(blockId, current.includes(tag.id) ? current : [...current, tag.id]);
+        const rest = (blockById(blockId)?.suggested_tags ?? []).filter((n) => normalizeTagName(n) !== clean);
+        await store.updateBlock(blockId, { suggested_tags: rest });
+        await reload();
+      }, "Could not add the tag"),
+    [run, reload, noteId],
+  );
+
+  const dismissSuggestion = useCallback(
+    (blockId: string, name: string) =>
+      run(async () => {
+        const rest = (blockById(blockId)?.suggested_tags ?? []).filter((n) => n !== name);
+        await getKnowledgeStore().updateBlock(blockId, { suggested_tags: rest });
+        await reload();
+      }, "Could not dismiss the suggestion"),
+    [run, reload],
+  );
+
+  const removeTag = useCallback(
+    (blockId: string, tagId: string) =>
+      run(async () => {
+        const store = getKnowledgeStore();
+        const current = (await store.listBlockTags(noteId))[blockId] ?? [];
+        await store.setBlockTags(
+          blockId,
+          current.filter((id) => id !== tagId),
+        );
+        await reload();
+      }, "Could not remove the tag"),
+    [run, reload, noteId],
+  );
+
+  const addTag = useCallback(
+    (blockId: string, rawName: string) =>
+      run(async () => {
+        const clean = normalizeTagName(rawName);
+        if (!clean) return;
+        const store = getKnowledgeStore();
+        const tag = await store.createTag(clean);
+        const current = (await store.listBlockTags(noteId))[blockId] ?? [];
+        if (!current.includes(tag.id)) await store.setBlockTags(blockId, [...current, tag.id]);
+        // A manual tag that was also suggested is no longer a suggestion.
+        const sugg = blockById(blockId)?.suggested_tags ?? [];
+        const rest = sugg.filter((n) => normalizeTagName(n) !== clean);
+        if (rest.length !== sugg.length) await store.updateBlock(blockId, { suggested_tags: rest });
+        await reload();
+      }, "Could not add the tag"),
+    [run, reload, noteId],
+  );
+
+  const addLink = useCallback(
+    (blockId: string, toNoteId: string) =>
+      run(async () => {
+        await getKnowledgeStore().createLink({ from_block_id: blockId, to_note_id: toNoteId, to_block_id: null });
+        await reload();
+      }, "Could not add the link"),
+    [run, reload],
+  );
+
+  const removeLink = useCallback(
+    (linkId: string) =>
+      run(async () => {
+        await getKnowledgeStore().deleteLink(linkId);
+        await reload();
+      }, "Could not remove the link"),
+    [run, reload],
+  );
+
+  return {
+    blocks,
+    blockTags,
+    tags,
+    links,
+    linkTitles,
+    reload,
+    setText,
+    flushText,
+    acceptSuggestion,
+    dismissSuggestion,
+    removeTag,
+    addTag,
+    addLink,
+    removeLink,
+  };
+}

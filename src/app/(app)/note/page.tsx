@@ -6,7 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { NoteEditor } from "@/components/canvas/NoteEditor";
 
 function NoteRoute() {
-  const id = useSearchParams().get("id");
+  const params = useSearchParams();
+  const id = params.get("id");
+  const view = params.get("view") === "text" ? "text" : "ink";
   if (!id) {
     return (
       <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 bg-black text-[#EDEDED]">
@@ -17,7 +19,7 @@ function NoteRoute() {
       </div>
     );
   }
-  return <NoteEditor key={id} noteId={id} />;
+  return <NoteEditor key={id} noteId={id} initialView={view} />;
 }
 
 export default function NotePage() {
