@@ -5,6 +5,7 @@ import { useState, type CSSProperties } from "react";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { PenIcon } from "@/components/shell/icons";
 import { getStore, type NoteType } from "@/lib/data";
+import { journalTitle, setDearGod } from "@/lib/journal";
 import { PAPERS, PATTERNS, type PaperId, type PatternId } from "@/lib/paper";
 
 type Creatable = "quick" | "journal" | "freeform";
@@ -65,6 +66,7 @@ export default function NewNotePage() {
   const [type, setType] = useState<Creatable>("quick");
   const [paperChoice, setPaperChoice] = useState<PaperId | null>(null);
   const [patternChoice, setPatternChoice] = useState<PatternId | null>(null);
+  const [dear, setDear] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,10 +88,11 @@ export default function NewNotePage() {
     try {
       const note = await getStore().createNote({
         type: type as NoteType,
-        title: "",
+        title: type === "journal" ? journalTitle() : "",
         paper,
         pattern,
       });
+      if (type === "journal") setDearGod(note.id, dear);
       router.push(`/note/?id=${encodeURIComponent(note.id)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the note.");
@@ -206,6 +209,29 @@ export default function NewNotePage() {
             })}
           </div>
         </section>
+
+        {type === "journal" && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={dear}
+            onClick={() => setDear((v) => !v)}
+            className="flex min-h-[52px] items-center gap-3.5 rounded-[14px] border border-border-soft bg-surface px-4 text-left"
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-[26px] w-11 shrink-0 items-center rounded-[13px] p-[3px] ${
+                dear ? "justify-end bg-accent" : "justify-start bg-[#4A4A4A]"
+              }`}
+            >
+              <span className="size-5 rounded-full bg-white" />
+            </span>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Start with “Dear God,”</span>
+              <span className="text-xs text-text-muted">A faint salutation printed at the top of the first page</span>
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="flex w-full shrink-0 flex-col gap-3.5 lg:w-[360px]">
@@ -218,7 +244,7 @@ export default function NewNotePage() {
             {dateLabel} · {def.label}
           </span>
           <span className="font-hand text-[30px] leading-[40px]" style={{ color: p.ink }}>
-            {def.text}
+            {type === "journal" && !dear ? "" : def.text}
           </span>
           <span className="font-hand text-[30px] leading-[40px] opacity-45" style={{ color: p.ink }} aria-hidden="true">
             |

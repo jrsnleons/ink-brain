@@ -104,9 +104,9 @@ describe("handleReadPage", () => {
       stop_reason: "end_turn",
       parsed_output: {
         blocks: [
-          { x: -20, y: 10.4, w: 5000, h: 100, text: "  Hello  ", suggested_tags: [" Prayer ", "prayer", "FAITH", "a", "b"] },
-          { x: 10, y: 1400, w: 50, h: 500, text: "low", suggested_tags: [] },
-          { x: 0, y: 0, w: 10, h: 10, text: "   ", suggested_tags: ["x"] },
+          { x: -20, y: 10.4, w: 5000, h: 100, text: "  Hello  ", suggested_tags: [" Prayer ", "prayer", "FAITH", "a", "b"], prayer_request: true },
+          { x: 10, y: 1400, w: 50, h: 500, text: "low", suggested_tags: [], prayer_request: undefined as unknown as boolean },
+          { x: 0, y: 0, w: 10, h: 10, text: "   ", suggested_tags: ["x"], prayer_request: true },
         ],
       },
     });
@@ -115,8 +115,8 @@ describe("handleReadPage", () => {
     expect(r.body).toEqual({
       model: "claude-haiku-5-5",
       blocks: [
-        { bbox: { x: 0, y: 10, w: 1000, h: 100 }, text: "Hello", suggested_tags: ["prayer", "faith", "a"] },
-        { bbox: { x: 10, y: 1400, w: 50, h: 14 }, text: "low", suggested_tags: [] },
+        { bbox: { x: 0, y: 10, w: 1000, h: 100 }, text: "Hello", suggested_tags: ["prayer", "faith", "a"], prayer_request: true },
+        { bbox: { x: 10, y: 1400, w: 50, h: 14 }, text: "low", suggested_tags: [], prayer_request: false },
       ],
     });
     // request shape
@@ -124,6 +124,9 @@ describe("handleReadPage", () => {
     expect(params).not.toHaveProperty("temperature");
     expect(params).not.toHaveProperty("thinking");
     expect((params.output_config as { effort: string }).effort).toBe("low");
+    const schema = JSON.stringify((params.output_config as { format: unknown }).format);
+    expect(schema).toContain("prayer_request");
+    expect(String(params.system)).toContain("prayer_request");
     const content = (params.messages as { content: { type: string }[] }[])[0].content;
     expect(content.map((c) => c.type)).toEqual(["image", "text"]);
   });
@@ -135,6 +138,25 @@ describe("handleReadPage", () => {
     const params = (parse.mock.calls[0] as unknown[])[0] as { model: string; output_config: { effort: string } };
     expect(params.model).toBe("claude-sonnet-5-5");
     expect(params.output_config.effort).toBe("medium");
+  });
+
+  it("reads quality line with haiku, low effort, the short-entry prompt and no tags", async () => {
+    const { deps, parse } = setup({
+      parsed_output: {
+        blocks: [{ x: 1, y: 1, w: 50, h: 20, text: " Sunday sermon ", suggested_tags: ["church"], prayer_request: true }],
+      },
+      stop_reason: "end_turn",
+    });
+    const r = await handleReadPage(AUTH, body({ quality: "line", image: pngB64(300, 60), width: 300, height: 60 }), deps);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      model: "claude-haiku-5-5",
+      blocks: [{ text: "Sunday sermon", suggested_tags: [], prayer_request: false }],
+    });
+    const params = (parse.mock.calls[0] as unknown[])[0] as { model: string; system: string; output_config: { effort: string } };
+    expect(params.model).toBe("claude-haiku-5-5");
+    expect(params.output_config.effort).toBe("low");
+    expect(params.system).toContain("single short handwritten entry for a text box");
   });
 
   it("rate limits a user after 20 calls per minute", async () => {

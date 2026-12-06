@@ -1,11 +1,14 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { getKnowledgeStore, type Block, type Note } from "@/lib/data";
 import { normalizeTagName, tagColor } from "@/lib/blocks";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
-import { CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
+import { CheckSmallIcon, CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
+import { CHROME_TONE, PrayerHint, PrayerTrackForm } from "./PrayerControls";
+import { VerseList } from "./VerseList";
 import type { Knowledge } from "./useKnowledge";
 
 const label = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#9A9A9A]";
@@ -41,7 +44,8 @@ function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge 
   const activeIndex = Math.min(active, Math.max(0, options.length - 1));
   return (
     <div className="relative" data-combobox-open={showList ? "true" : "false"}>
-      <input
+      <HwInput
+        label="Add tag"
         role="combobox"
         aria-label="Add tag"
         aria-expanded={showList}
@@ -147,7 +151,8 @@ function NotePicker({ block, currentNoteId, knowledge }: { block: Block; current
   const shown = results.filter((n) => n.id !== currentNoteId && !linked.has(n.id));
   return (
     <div className="flex flex-col gap-2">
-      <input
+      <HwInput
+        label="Link to a note"
         type="search"
         aria-label="Link to a note"
         placeholder="Link to a note"
@@ -177,6 +182,62 @@ function NotePicker({ block, currentNoteId, knowledge }: { block: Block; current
         <p className="m-0 text-xs text-[#9A9A9A]">{q ? "No other notes match." : "No other notes to link yet."}</p>
       )}
     </div>
+  );
+}
+
+function PrayerSection({ block, knowledge, titleId }: { block: Block; knowledge: Knowledge; titleId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-labelledby={`${titleId}-prayer`} className="flex flex-col gap-3 border-t border-[#1A1A1A] pt-4">
+      <h3 id={`${titleId}-prayer`} className={`m-0 ${label}`}>
+        Prayer
+      </h3>
+      {block.is_prayer ? (
+        <Link
+          href="/prayers/"
+          className="flex min-h-12 items-center gap-3 rounded-xl border border-[#1C1C1C] bg-[#0D0D0D] px-3.5 text-sm"
+        >
+          <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent">
+            <CheckSmallIcon size={12} />
+          </span>
+          <span className="flex-1">Tracked · open in Prayers</span>
+        </Link>
+      ) : (
+        <>
+          {block.suggested_prayer && (
+            <PrayerHint
+              categories={knowledge.categories}
+              tone={CHROME_TONE}
+              onTrack={(c) => void knowledge.trackPrayer(block.id, c)}
+              onDismiss={() => void knowledge.dismissPrayer(block.id)}
+            />
+          )}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className="flex min-h-12 items-center gap-3 rounded-xl border border-[#1C1C1C] bg-[#0D0D0D] px-3.5 text-left"
+          >
+            <span aria-hidden="true" className="size-5 shrink-0 rounded-md border-[1.5px] border-[#7A7A7A]" />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Track as prayer request</span>
+              <span className="text-xs text-[#9A9A9A]">Shows on Home until answered</span>
+            </span>
+          </button>
+          {open && (
+            <PrayerTrackForm
+              categories={knowledge.categories}
+              tone={CHROME_TONE}
+              onCancel={() => setOpen(false)}
+              onSubmit={(c) => {
+                setOpen(false);
+                void knowledge.trackPrayer(block.id, c);
+              }}
+            />
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -301,6 +362,22 @@ export function BlockSheet(props: {
           )}
           <TagCombobox block={block} knowledge={knowledge} />
         </section>
+
+        {(knowledge.verseRefs[block.id]?.length ?? 0) > 0 && (
+          <section aria-labelledby={`${titleId}-scripture`} className="flex flex-col gap-2 border-t border-[#1A1A1A] pt-4">
+            <h3 id={`${titleId}-scripture`} className={`m-0 ${label}`}>
+              Scripture
+            </h3>
+            <VerseList
+              refs={knowledge.verseRefs[block.id] ?? []}
+              translation={knowledge.translation}
+              accent={CHROME_TONE.accent}
+              fg={CHROME_TONE.fg}
+            />
+          </section>
+        )}
+
+        <PrayerSection block={block} knowledge={knowledge} titleId={titleId} />
 
         <section aria-labelledby={`${titleId}-links`} className="flex flex-col gap-3 border-t border-[#1A1A1A] pt-4">
           <h3 id={`${titleId}-links`} className={`m-0 ${label}`}>

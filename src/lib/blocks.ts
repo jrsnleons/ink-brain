@@ -37,13 +37,20 @@ export function matchBlocks(oldBlocks: Block[], read: ReadBlock[], threshold = M
     idFor.set(p.n, oldBlocks[p.o].id);
     used.add(p.o);
   }
-  return read.map((nb, n) => ({
-    ...(idFor.has(n) ? { id: idFor.get(n) } : {}),
-    bbox: nb.bbox,
-    text: nb.text,
-    order: n,
-    suggested_tags: nb.suggested_tags,
-  }));
+  const oldById = new Map(oldBlocks.map((b) => [b.id, b]));
+  return read.map((nb, n) => {
+    const id = idFor.get(n);
+    // Already tracked as a prayer: nothing left to suggest.
+    const tracked = id ? (oldById.get(id)?.is_prayer ?? false) : false;
+    return {
+      ...(id ? { id } : {}),
+      bbox: nb.bbox,
+      text: nb.text,
+      order: n,
+      suggested_tags: nb.suggested_tags,
+      suggested_prayer: nb.prayer_request === true && !tracked,
+    };
+  });
 }
 
 /** "#Prayer  " -> "prayer". Empty string when nothing usable is left. */

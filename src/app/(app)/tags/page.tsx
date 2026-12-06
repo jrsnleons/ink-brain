@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CloseIcon } from "@/components/note/noteIcons";
@@ -167,10 +168,11 @@ export default function TagsPage() {
           <div className={`flex w-full min-w-0 flex-col gap-3 md:w-[260px] md:shrink-0 ${detailVisibleOnPhone ? "max-md:hidden" : ""}`}>
             <label className="relative block">
               <span className="sr-only">Search tags</span>
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-text-muted">
                 <SearchIcon size={16} strokeWidth={2} />
               </span>
-              <input
+              <HwInput
+                label="Search tags"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -232,13 +234,15 @@ export default function TagsPage() {
                   }}
                 >
                   <div className="flex items-center gap-2">
-                    <input
+                    <HwInput
+                      label="Tag name"
+                      wrapperClassName="relative block min-w-0 flex-1"
                       name="name"
                       aria-label="Tag name"
                       defaultValue={current.name}
                       data-autofocus
                       autoFocus
-                      className="h-11 min-w-0 flex-1 rounded-xl border border-border-strong bg-black px-3.5 font-serif text-xl text-text"
+                      className="h-11 w-full min-w-0 rounded-xl border border-border-strong bg-black px-3.5 font-serif text-xl text-text"
                     />
                     <button type="submit" className="h-11 rounded-[10px] bg-accent px-4 text-sm font-semibold text-on-accent">
                       Save

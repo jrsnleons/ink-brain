@@ -9,10 +9,25 @@ import {
   type Notebook,
   type NotesStore,
   type Page,
+  type BibleTranslation,
+  type Prayer,
+  type PrayerStatus,
+  type PrayerStore,
   type Settings,
   type Tag,
   type TaggedBlock,
+  type VerseRef,
+  type VerseRefInput,
 } from "./types";
+import {
+  cleanCategory,
+  cleanPrayerText,
+  distinctCategories,
+  isOnThisDay,
+  sortNotesNewestFirst,
+  sortPrayers,
+  validateVerseRef,
+} from "./prayerUtil";
 
 type Stores = {
   notebooks: UseStore;
@@ -23,13 +38,15 @@ type Stores = {
   blockTags: UseStore;
   links: UseStore;
   settings: UseStore;
+  prayers: UseStore;
+  verseRefs: UseStore;
 };
 type BlockTag = { block_id: string; tag_id: string };
 
 const now = () => new Date().toISOString();
 
 /** On-device store backed by IndexedDB (one object store per entity). */
-export class LocalStore implements NotesStore, KnowledgeStore {
+export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore {
   readonly kind = "local" as const;
   private stores: Stores | null = null;
 
@@ -48,6 +65,8 @@ export class LocalStore implements NotesStore, KnowledgeStore {
         blockTags: createStore(`${this.dbName}-block_tags`, "kv"),
         links: createStore(`${this.dbName}-links`, "kv"),
         settings: createStore(`${this.dbName}-settings`, "kv"),
+        prayers: createStore(`${this.dbName}-prayers`, "kv"),
+        verseRefs: createStore(`${this.dbName}-verse_refs`, "kv"),
       };
     }
     return this.stores;
@@ -150,11 +169,18 @@ export class LocalStore implements NotesStore, KnowledgeStore {
   private async removeBlocks(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const gone = new Set(ids);
-    const [bts, links] = await Promise.all([
+    const [bts, links, refs, prayers] = await Promise.all([
       values<BlockTag>(this.s().blockTags),
       values<Link>(this.s().links),
+      values<VerseRef>(this.s().verseRefs),
+      values<Prayer>(this.s().prayers),
     ]);
     await Promise.all([
+      // Verse refs cascade; prayers survive with block_id = null (ON DELETE SET NULL in Supabase).
+      ...refs.filter((r) => gone.has(r.block_id)).map((r) => del(r.id, this.s().verseRefs)),
+      ...prayers
+        .filter((p) => p.block_id !== null && gone.has(p.block_id))
+        .map((p) => set(p.id, { ...p, block_id: null }, this.s().prayers)),
       ...bts.filter((bt) => gone.has(bt.block_id)).map((bt) => del(btKey(bt.block_id, bt.tag_id), this.s().blockTags)),
       ...links
         .filter((l) => gone.has(l.from_block_id) || (l.to_block_id !== null && gone.has(l.to_block_id)))
@@ -165,7 +191,7 @@ export class LocalStore implements NotesStore, KnowledgeStore {
 
   async listBlocks(noteId: string): Promise<Block[]> {
     const all = await values<Block>(this.s().blocks);
-    return all.filter((b) => b.note_id === noteId).sort(byOrder);
+    return all.filter((b) => b.note_id === noteId).map(withDefaults).sort(byOrder);
   }
 
   async replacePageBlocks(noteId: string, pageId: string, inputs: BlockInput[]): Promise<Block[]> {
@@ -178,7 +204,15 @@ export class LocalStore implements NotesStore, KnowledgeStore {
     for (const input of inputs) {
       const prev = input.id ? byId.get(input.id) : undefined;
       const block: Block = prev
-        ? { ...prev, bbox: input.bbox, text: input.text, order: input.order, suggested_tags: [...input.suggested_tags], updated_at: t }
+        ? {
+            ...withDefaults(prev),
+            bbox: input.bbox,
+            text: input.text,
+            order: input.order,
+            suggested_tags: [...input.suggested_tags],
+            suggested_prayer: (input.suggested_prayer ?? false) && !prev.is_prayer,
+            updated_at: t,
+          }
         : {
             id: crypto.randomUUID(),
             note_id: noteId,
@@ -190,6 +224,7 @@ export class LocalStore implements NotesStore, KnowledgeStore {
             is_prayer: false,
             order: input.order,
             suggested_tags: [...input.suggested_tags],
+            suggested_prayer: input.suggested_prayer ?? false,
             created_at: t,
             updated_at: t,
           };
@@ -203,7 +238,7 @@ export class LocalStore implements NotesStore, KnowledgeStore {
   async updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "is_prayer">>): Promise<Block> {
     const existing = await get<Block>(id, this.s().blocks);
     if (!existing) throw new Error("Block not found");
-    const next: Block = { ...existing, ...patch, updated_at: now() };
+    const next: Block = { ...withDefaults(existing), ...patch, updated_at: now() };
     await set(id, next, this.s().blocks);
     return next;
   }
@@ -272,7 +307,7 @@ export class LocalStore implements NotesStore, KnowledgeStore {
     const ids = new Set(
       (await values<BlockTag>(this.s().blockTags)).filter((bt) => bt.tag_id === tagId).map((bt) => bt.block_id),
     );
-    const blocks = (await values<Block>(this.s().blocks)).filter((b) => ids.has(b.id));
+    const blocks = (await values<Block>(this.s().blocks)).filter((b) => ids.has(b.id)).map(withDefaults);
     const notes = new Map((await values<Note>(this.s().notes)).map((n) => [n.id, n]));
     const out: TaggedBlock[] = [];
     for (const b of blocks) {
@@ -322,7 +357,145 @@ export class LocalStore implements NotesStore, KnowledgeStore {
     await set("settings", next, this.s().settings);
     return next;
   }
+  // -------------------------------------------------------------------------
+  // PrayerStore
+  // -------------------------------------------------------------------------
+
+  private async getPrayer(id: string): Promise<Prayer> {
+    const p = await get<Prayer>(id, this.s().prayers);
+    if (!p) throw new Error("Prayer not found");
+    return p;
+  }
+
+  private async savePrayer(p: Prayer): Promise<Prayer> {
+    const next = { ...p, updated_at: now() };
+    await set(next.id, next, this.s().prayers);
+    return next;
+  }
+
+  async listPrayers(opts?: { status?: PrayerStatus; category?: string }): Promise<Prayer[]> {
+    let all = await values<Prayer>(this.s().prayers);
+    if (opts?.status) all = all.filter((p) => p.status === opts.status);
+    if (opts?.category) {
+      const want = opts.category.trim().toLowerCase();
+      all = all.filter((p) => p.category?.toLowerCase() === want);
+    }
+    return sortPrayers(all);
+  }
+
+  async createPrayer(input: { text: string; category?: string | null; block_id?: string | null }): Promise<Prayer> {
+    const text = cleanPrayerText(input.text);
+    const blockId = input.block_id ?? null;
+    let block: Block | undefined;
+    if (blockId) {
+      block = await get<Block>(blockId, this.s().blocks);
+      if (!block) throw new Error("Block not found");
+    }
+    const t = now();
+    const prayer: Prayer = {
+      id: crypto.randomUUID(),
+      block_id: blockId,
+      text,
+      category: cleanCategory(input.category),
+      status: "open",
+      answered_at: null,
+      answer_note: null,
+      prayed_count: 0,
+      created_at: t,
+      updated_at: t,
+    };
+    await set(prayer.id, prayer, this.s().prayers);
+    if (block) {
+      await set(block.id, { ...withDefaults(block), is_prayer: true, suggested_prayer: false, updated_at: t }, this.s().blocks);
+    }
+    return prayer;
+  }
+
+  async updatePrayer(id: string, patch: Partial<Pick<Prayer, "text" | "category">>): Promise<Prayer> {
+    const p = await this.getPrayer(id);
+    return this.savePrayer({
+      ...p,
+      text: patch.text === undefined ? p.text : cleanPrayerText(patch.text),
+      category: patch.category === undefined ? p.category : cleanCategory(patch.category),
+    });
+  }
+
+  async markAnswered(id: string, answer_note?: string | null): Promise<Prayer> {
+    const p = await this.getPrayer(id);
+    return this.savePrayer({ ...p, status: "answered", answered_at: now(), answer_note: answer_note?.trim() || null });
+  }
+
+  async reopenPrayer(id: string): Promise<Prayer> {
+    const p = await this.getPrayer(id);
+    return this.savePrayer({ ...p, status: "open", answered_at: null });
+  }
+
+  async incrementPrayed(id: string): Promise<Prayer> {
+    const p = await this.getPrayer(id);
+    return this.savePrayer({ ...p, prayed_count: p.prayed_count + 1 });
+  }
+
+  async deletePrayer(id: string): Promise<void> {
+    const p = await get<Prayer>(id, this.s().prayers);
+    if (!p) return;
+    await del(id, this.s().prayers);
+    if (p.block_id) {
+      const b = await get<Block>(p.block_id, this.s().blocks);
+      if (b) await set(b.id, { ...withDefaults(b), is_prayer: false, updated_at: now() }, this.s().blocks);
+    }
+  }
+
+  async listPrayerCategories(): Promise<string[]> {
+    // Oldest first, so the spelling the user used first wins the dedupe.
+    const all = (await values<Prayer>(this.s().prayers)).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    return distinctCategories(all.map((p) => p.category));
+  }
+
+  async dismissPrayerSuggestion(blockId: string): Promise<void> {
+    const b = await get<Block>(blockId, this.s().blocks);
+    if (!b) throw new Error("Block not found");
+    await set(b.id, { ...withDefaults(b), suggested_prayer: false, updated_at: now() }, this.s().blocks);
+  }
+
+  async listVerseRefs(noteId: string): Promise<VerseRef[]> {
+    const ids = new Set((await this.listBlocks(noteId)).map((b) => b.id));
+    return (await values<VerseRef>(this.s().verseRefs))
+      .filter((r) => ids.has(r.block_id))
+      .sort((a, b) => a.book - b.book || a.chapter - b.chapter || a.verse_from - b.verse_from);
+  }
+
+  async setBlockVerseRefs(blockId: string, refs: VerseRefInput[]): Promise<VerseRef[]> {
+    if (!(await get<Block>(blockId, this.s().blocks))) throw new Error("Block not found");
+    refs.forEach(validateVerseRef);
+    const old = (await values<VerseRef>(this.s().verseRefs)).filter((r) => r.block_id === blockId);
+    await Promise.all(old.map((r) => del(r.id, this.s().verseRefs)));
+    const out: VerseRef[] = refs.map((r) => ({
+      id: crypto.randomUUID(),
+      block_id: blockId,
+      book: r.book,
+      chapter: r.chapter,
+      verse_from: r.verse_from,
+      verse_to: r.verse_to,
+    }));
+    await Promise.all(out.map((r) => set(r.id, r, this.s().verseRefs)));
+    return out;
+  }
+
+  async onThisDay(date: Date): Promise<Note[]> {
+    const all = await values<Note>(this.s().notes);
+    return sortNotesNewestFirst(all.filter((n) => isOnThisDay(n.created_at, date)));
+  }
+
+  async getBibleTranslation(): Promise<BibleTranslation> {
+    return (await get<BibleTranslation>("bible_translation", this.s().settings)) ?? "NKJV";
+  }
+
+  async setBibleTranslation(t: BibleTranslation): Promise<void> {
+    await set("bible_translation", t, this.s().settings);
+  }
 }
+
+const withDefaults = (b: Block): Block => ({ ...b, suggested_prayer: b.suggested_prayer ?? false });
 
 const btKey = (blockId: string, tagId: string) => `${blockId}:${tagId}`;
 const byOrder = (a: Block, b: Block) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1);

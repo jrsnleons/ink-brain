@@ -25,6 +25,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // An open handwriting strip (portalled) takes Escape first; the dialog stays.
+        if (document.querySelector('[data-testid="hw-strip"]')) return;
         closeRef.current();
         return;
       }

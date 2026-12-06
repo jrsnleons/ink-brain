@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiError } from "@/lib/ai/client";
@@ -9,14 +10,16 @@ import { useAuth } from "@/lib/auth";
 import { matchBlocks } from "@/lib/blocks";
 import { getKnowledgeStore, getStore, type Block, type Note, type NotesStore } from "@/lib/data";
 import { getReader } from "@/lib/reader";
+import { useFocusMode } from "@/components/shell/FocusMode";
+import { getDearGod, touchesPageBottom } from "@/lib/journal";
 import { AreasOverlay } from "@/components/note/AreasOverlay";
 import { BlockSheet } from "@/components/note/BlockSheet";
-import { ConvertIcon, InkPenIcon, MoreIcon, RefreshIcon, SlidersIcon, TextLinesIcon } from "@/components/note/noteIcons";
+import { ConvertIcon, FocusIcon, InkPenIcon, MoreIcon, RefreshIcon, SlidersIcon, TextLinesIcon } from "@/components/note/noteIcons";
 import { TextView } from "@/components/note/TextView";
 import { useKnowledge } from "@/components/note/useKnowledge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast, type ToastState } from "@/components/ui/Toast";
-import type { PaperId, PatternId } from "@/lib/paper";
+import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
 import {
   canRedo,
@@ -69,6 +72,8 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(0);
   const [pageIds, setPageIds] = useState<Array<string | undefined>>([]);
+  const [dearGod, setDearGodOn] = useState(false);
+  const { focus, setFocus } = useFocusMode();
 
   const storeRef = useRef<NotesStore | null>(null);
   const pagesRef = useRef<Pages>([]);
@@ -136,6 +141,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
+        setDearGodOn(n.type === "journal" && getDearGod(noteId));
         setNote(n);
         setTitle(n.title);
         setHist(createHistory(strokes));
@@ -264,7 +270,8 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           return;
         }
         const old = (await kstore.listBlocks(noteIdRef.current)).filter((b) => b.page_id === pageId);
-        await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, res.blocks));
+        const saved = await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, res.blocks));
+        await knRef.current.syncVerseRefs(saved);
         await knRef.current.reload();
         showToast("info", `Converted to text · ${res.blocks.length} ${res.blocks.length === 1 ? "paragraph" : "paragraphs"}`);
       } catch (err) {
@@ -313,7 +320,23 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
 
   const commitPage = useCallback(
     (index: number, strokes: Stroke[]) => {
-      setHist((h) => (h ? pushHistory(h, h.present.map((p, i) => (i === index ? strokes : p))) : h));
+      setHist((h) => {
+        if (!h) return h;
+        let next = h.present.map((p, i) => (i === index ? strokes : p));
+        // Journal entries grow: writing in the bottom 15% of the last page adds a blank page.
+        const last = strokes[strokes.length - 1];
+        if (
+          noteRef.current?.type === "journal" &&
+          index === h.present.length - 1 &&
+          strokes.length > (h.present[index]?.length ?? 0) &&
+          last &&
+          touchesPageBottom(last.points, PAGE_HEIGHT)
+        ) {
+          savedRef.current[next.length] = undefined;
+          next = [...next, []];
+        }
+        return pushHistory(h, next);
+      });
       scheduleSave();
       currentPageRef.current = index;
       setCurrentPage(index);
@@ -345,6 +368,28 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
       /* the view still switches without a URL update */
     }
   }, []);
+
+  // Leave focus mode when the editor goes away.
+  useEffect(() => () => setFocus(false), [setFocus]);
+
+  // Focus mode: F toggles (when not typing), Esc exits.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (e.key === "Escape" && focus) {
+        setFocus(false);
+        return;
+      }
+      if (e.key.toLowerCase() !== "f") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      setFocus(!focus);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [focus, setFocus]);
 
   const readCurrent = (quality: ReadQuality) => void readPageAt(currentPageRef.current, { quality });
 
@@ -480,6 +525,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-black text-[#EDEDED]">
+      {!focus && (
       <header className="flex shrink-0 items-center gap-1.5 border-b border-[#1A1A1A] px-3 pb-2 pt-3 md:gap-3 md:px-5">
         <Link
           href="/"
@@ -490,12 +536,14 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             <path d="m15 18-6-6 6-6" />
           </svg>
         </Link>
-        <input
+        <HwInput
+          label="Note title"
+          wrapperClassName="relative block min-w-0 flex-1"
           value={title}
           onChange={(e) => onTitle(e.target.value)}
           aria-label="Note title"
           placeholder="Untitled"
-          className="h-11 min-w-0 flex-1 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
+          className="h-11 w-full min-w-0 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
         />
         <span
           role="status"
@@ -530,6 +578,18 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             Text
           </button>
         </div>
+
+        <button
+          type="button"
+          aria-label="Focus mode"
+          aria-pressed={focus}
+          title="Focus mode (F)"
+          onClick={() => setFocus(true)}
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#1F1F1F] px-0 text-sm font-medium text-[#EDEDED] hover:bg-[#141414] md:px-3.5"
+        >
+          <FocusIcon size={16} />
+          <span className="hidden md:inline">Focus</span>
+        </button>
 
         <button
           type="button"
@@ -605,13 +665,40 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           )}
         </div>
       </header>
+      )}
 
       <div className="relative min-h-0 flex-1">
+        {focus && (
+          <button
+            type="button"
+            onClick={() => setFocus(false)}
+            aria-label="Exit focus mode"
+            title="Exit focus mode (Esc)"
+            data-testid="exit-focus"
+            className="absolute right-3 top-3 z-20 flex h-11 items-center gap-2 rounded-xl border border-[#262626] bg-[#0A0A0A]/90 px-3.5 text-sm font-medium text-[#EDEDED] backdrop-blur hover:bg-[#141414]"
+          >
+            <FocusIcon size={16} />
+            Exit focus
+          </button>
+        )}
         <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller" onScroll={onScrollPages}>
           {view === "ink" ? (
-            <div className="mx-auto w-full max-w-[1100px] px-3 pb-28 pt-3">
+            <div className={`mx-auto w-full px-3 pb-28 pt-3 ${focus ? "max-w-[860px]" : "max-w-[1100px]"}`}>
               {pages.map((strokes, i) => (
-                <div key={i} className="relative mb-4 overflow-hidden rounded-2xl" data-testid={`page-${i}`} data-page-index={i}>
+                <div key={i}>
+                {note.type === "journal" && i > 0 && (
+                  <div role="separator" aria-label={`Page ${i + 1}`} className="flex items-center gap-3 pb-3 pt-1 text-xs text-[#9A9A9A]">
+                    <span className="h-px flex-1 bg-[#1A1A1A]" />
+                    Page {i + 1}
+                    <span className="h-px flex-1 bg-[#1A1A1A]" />
+                  </div>
+                )}
+                <div
+                  className="relative mb-4 overflow-hidden rounded-2xl"
+                  style={{ containerType: "inline-size" }}
+                  data-testid={`page-${i}`}
+                  data-page-index={i}
+                >
                   <InkCanvas
                     paper={note.paper}
                     pattern={note.pattern}
@@ -625,6 +712,17 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                   {showAreas && (
                     <AreasOverlay blocks={pageBlocks(i)} paper={note.paper} selectedId={selectedId} onOpen={setSelectedId} />
                   )}
+                  {i === 0 && dearGod && (
+                    <span
+                      aria-hidden="true"
+                      data-testid="dear-god"
+                      className="pointer-events-none absolute font-hand leading-none"
+                      style={{ left: "7%", top: "2.4%", fontSize: "5.5cqw", color: PAPERS[note.paper].ink, opacity: 0.4 }}
+                    >
+                      Dear God,
+                    </span>
+                  )}
+                </div>
                 </div>
               ))}
               <button
@@ -653,6 +751,11 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                 links={kn.links}
                 selectedId={selectedId}
                 readingPage={readingPage}
+                verseRefs={kn.verseRefs}
+                translation={kn.translation}
+                categories={kn.categories}
+                onTrackPrayer={(id, c) => void kn.trackPrayer(id, c)}
+                onDismissPrayer={(id) => void kn.dismissPrayer(id)}
                 onOpenBlock={setSelectedId}
                 onSetText={kn.setText}
                 onAccept={(id, name) => void kn.acceptSuggestion(id, name)}

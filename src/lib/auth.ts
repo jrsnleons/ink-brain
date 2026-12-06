@@ -87,15 +87,9 @@ export function humanizeAuthError(err: { message?: string; code?: string; status
   if (!err) return "Something went wrong. Try again.";
   const code = err.code ?? "";
   const msg = (err.message ?? "").toLowerCase();
-  if (code === "invalid_credentials" || msg.includes("invalid login credentials")) return "Wrong email or password.";
-  if (code === "email_not_confirmed" || msg.includes("email not confirmed")) return "Confirm your email first. Check your inbox.";
-  if (code === "user_already_exists" || msg.includes("already registered")) return "That email already has an account. Sign in instead.";
-  if (code === "weak_password" || msg.includes("password should be")) return "Password is too weak. Use at least 6 characters.";
+  if (code === "invalid_credentials" || msg.includes("invalid login credentials")) return "That password isn't right.";
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || err.status === 429 || msg.includes("rate limit"))
     return "Too many attempts. Wait a minute and try again.";
-  if (code === "email_address_invalid" || msg.includes("invalid email") || msg.includes("unable to validate email"))
-    return "That email address does not look right.";
-  if (code === "signup_disabled" || msg.includes("signups not allowed")) return "Sign-ups are turned off.";
   if (msg.includes("failed to fetch") || msg.includes("network") || err.status === 0) return "Can't reach the server. Check your connection.";
   return "Could not sign in. Try again.";
 }
@@ -104,7 +98,7 @@ function notConfigured(): Result {
   return { error: "Sign-in is not set up. The app is running on this device only." };
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<Result> {
+async function signInWithPassword(email: string, password: string): Promise<Result> {
   const supabase = getSupabase();
   if (!supabase) return notConfigured();
   try {
@@ -115,33 +109,12 @@ export async function signInWithPassword(email: string, password: string): Promi
   }
 }
 
-export async function signUpWithPassword(email: string, password: string): Promise<Result> {
-  const supabase = getSupabase();
-  if (!supabase) return notConfigured();
-  try {
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: { emailRedirectTo: redirectUrl() },
-    });
-    return { error: error ? humanizeAuthError(error) : null };
-  } catch (e) {
-    return { error: humanizeAuthError(e as Error) };
-  }
-}
+/** The single account's email in Supabase. Not a secret; it never receives mail. */
+export const OWNER_EMAIL = process.env.NEXT_PUBLIC_OWNER_EMAIL || "me@inkbrain.app";
 
-export async function sendMagicLink(email: string): Promise<Result> {
-  const supabase = getSupabase();
-  if (!supabase) return notConfigured();
-  try {
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: redirectUrl() },
-    });
-    return { error: error ? humanizeAuthError(error) : null };
-  } catch (e) {
-    return { error: humanizeAuthError(e as Error) };
-  }
+/** Sign in as the one owner account with just a password. */
+export function signInWithOwnerPassword(password: string): Promise<Result> {
+  return signInWithPassword(OWNER_EMAIL, password);
 }
 
 export async function signOut(): Promise<void> {
@@ -152,13 +125,4 @@ export async function signOut(): Promise<void> {
   } catch {
     // Ignore: the local session is cleared by onAuthStateChange regardless.
   }
-}
-
-function redirectUrl(): string | undefined {
-  if (typeof window === "undefined") return undefined;
-  // TODO(phase 5): inside the Capacitor APK use the deep link
-  // `inkbrain://auth-callback` instead (intent filter already declared in
-  // android/app/src/main/AndroidManifest.xml) and handle it with
-  // App.addListener("appUrlOpen") + supabase.auth.exchangeCodeForSession.
-  return window.location.origin + "/";
 }

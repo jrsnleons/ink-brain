@@ -2,7 +2,7 @@ import { getAuthState } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
 import { LocalStore } from "./local";
 import { SupabaseStore } from "./supabase";
-import type { KnowledgeStore, NotesStore } from "./types";
+import type { KnowledgeStore, NotesStore, PrayerStore } from "./types";
 
 export * from "./types";
 
@@ -26,4 +26,9 @@ export function getStore(): NotesStore {
 /** The active store as a KnowledgeStore (blocks, tags, links, settings). Same instance as getStore(). */
 export function getKnowledgeStore(): KnowledgeStore {
   return getStore() as NotesStore & KnowledgeStore;
+}
+
+/** The active store as a PrayerStore (prayers, verse refs, On this day, Bible translation). Same instance as getStore(). */
+export function getPrayerStore(): PrayerStore {
+  return getStore() as NotesStore & PrayerStore;
 }

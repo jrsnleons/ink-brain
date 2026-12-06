@@ -16,7 +16,7 @@ A personal handwriting notes app and "second brain" (an Obsidian alternative). Y
 | APK | Capacitor (Android) |
 | Database, files, sign-in | Supabase: Postgres, Storage, email sign-in (magic link or password), pgvector |
 | Handwriting to text | Claude Haiku 5.5 (`claude-haiku-5-5`) through a server route; a "Re-read" button uses Claude Sonnet 5.5 (`claude-sonnet-5-5`) |
-| Bible | bolls.life API (`https://bolls.life/`); translations KJV, NKJV, NIV, ESV, NLT |
+| Bible | bolls.life API (`https://bolls.life/`); translations KJV, NKJV, ESV, NLT (NIV is not available from bolls.life) |
 | Video | YouTube IFrame Player API (streaming only, no downloads) |
 | Hosting | Vercel |
 
@@ -32,6 +32,7 @@ The Anthropic API key stays on the server. Never ship it in the client or the AP
 - Paper patterns: lined, dotted, grid, blank.
 - Fonts: Inter (UI), Newsreader (headings and text view), Caveat (stand-in for ink in mockups only).
 - Touch targets at least 44px. Visible focus rings.
+- **Every text box can be written into with the pen** (use `HwInput` / `HwTextarea` from `src/components/handwriting`). A pen touch opens a writing strip that converts to text; a finger or mouse uses the normal keyboard. Password fields are keyboard only.
 
 ## Data model (first draft)
 - `notebooks`: id, name, default_paper, default_pattern

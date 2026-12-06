@@ -8,8 +8,9 @@ import type { ReadPageError, ReadPageResponse, ReadQuality } from "@/lib/ai/type
 export const MODELS: Record<ReadQuality, string> = {
   fast: "claude-haiku-5-5",
   careful: "claude-sonnet-5-5",
+  line: "claude-haiku-5-5",
 };
-const EFFORT: Record<ReadQuality, "low" | "medium"> = { fast: "low", careful: "medium" };
+const EFFORT: Record<ReadQuality, "low" | "medium"> = { fast: "low", careful: "medium", line: "low" };
 
 export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 export const MAX_EDGE = 2576;
@@ -25,7 +26,7 @@ export const RequestSchema = z.object({
   image: z.string().min(1).max(8_500_000),
   width: z.number().int().positive().max(MAX_EDGE),
   height: z.number().int().positive().max(MAX_EDGE),
-  quality: z.enum(["fast", "careful"]),
+  quality: z.enum(["fast", "careful", "line"]),
   noteType: z.enum(["journal", "freeform", "video", "webclip", "quick"]),
   existingTags: z.array(z.string().max(80)).max(500).default([]),
 });
@@ -39,6 +40,8 @@ const OutputSchema = z.object({
       h: z.number(),
       text: z.string(),
       suggested_tags: z.array(z.string()),
+      // A hint only: the UI shows it and the user decides. Never creates a prayer.
+      prayer_request: z.boolean(),
     }),
   ),
 });
@@ -116,7 +119,16 @@ Rules:
 - Transcribe faithfully. Keep the writer's own words and spelling. Fix nothing except obvious letter-shape ambiguity. Mark a truly illegible word as [?].
 - Ignore paper lines, dots and grid marks.
 - For each block, suggest 0 to 3 short lowercase tags describing its topic. Prefer names from the existing tags list when they fit; otherwise propose new ones. An empty list is fine.
+- For each block, set prayer_request to true ONLY when the block is the writer asking God for something, for themselves or for someone else (a petition or intercession), for example "Lord, please heal Mum's back" or "pray for Ana's exam". Set it to false for thanks, praise, reflections, sermon notes, Bible study, to-do lists and everything else. When unsure, false.
 - Coordinates are ABSOLUTE PIXELS in the image you see: x and y are the top-left corner of the block, w and h its width and height. The origin is the top-left of the image. Never normalise to 0-1000 or 0-1.
+- Do not comment on, summarise or answer the content. Output only the structured result.`;
+
+/** Prompt for quality "line": one short entry written into a text box. */
+const LINE_SYSTEM_PROMPT = `You are transcribing a person's handwriting from an image.
+This image is a single short handwritten entry for a text box (a title, search term, tag, name or short sentence). Return exactly what is written as one block; no tags (empty array); prayer_request false.
+Rules:
+- Transcribe faithfully. Keep the writer's own words and spelling. Mark a truly illegible word as [?].
+- Coordinates are ABSOLUTE PIXELS in the image you see: x and y are the top-left corner of the block, w and h its width and height. The origin is the top-left of the image.
 - Do not comment on, summarise or answer the content. Output only the structured result.`;
 
 function userText(width: number, height: number, noteType: string, existingTags: string[]): string {
@@ -142,7 +154,12 @@ export function normaliseTags(tags: string[]): string[] {
   return out;
 }
 
-function mapBlocks(parsed: z.infer<typeof OutputSchema>, width: number, height: number): ReadPageResponse["blocks"] {
+function mapBlocks(
+  parsed: z.infer<typeof OutputSchema>,
+  width: number,
+  height: number,
+  line = false,
+): ReadPageResponse["blocks"] {
   const blocks: ReadPageResponse["blocks"] = [];
   for (const b of parsed.blocks) {
     const text = b.text.trim();
@@ -151,7 +168,13 @@ function mapBlocks(parsed: z.infer<typeof OutputSchema>, width: number, height: 
     const y = clamp(Math.round(b.y), 0, height - 1);
     const w = clamp(Math.round(b.w), 1, width - x);
     const h = clamp(Math.round(b.h), 1, height - y);
-    blocks.push({ bbox: { x, y, w, h }, text, suggested_tags: normaliseTags(b.suggested_tags) });
+    blocks.push({
+      bbox: { x, y, w, h },
+      text,
+      // Text-box input never carries suggestions, whatever the model returned.
+      suggested_tags: line ? [] : normaliseTags(b.suggested_tags),
+      prayer_request: line ? false : b.prayer_request === true,
+    });
   }
   return blocks;
 }
@@ -191,7 +214,7 @@ export async function handleReadPage(
     const response = await client.messages.parse({
       model,
       max_tokens: 16000,
-      system: SYSTEM_PROMPT,
+      system: req.quality === "line" ? LINE_SYSTEM_PROMPT : SYSTEM_PROMPT,
       output_config: { format: zodOutputFormat(OutputSchema), effort: EFFORT[req.quality] },
       messages: [
         {
@@ -205,7 +228,7 @@ export async function handleReadPage(
     });
     if (response.stop_reason === "refusal") return err(502, "ai_error", "The model declined to read this page");
     if (!response.parsed_output) return err(502, "ai_error", "Could not read the model's answer");
-    return { status: 200, body: { blocks: mapBlocks(response.parsed_output, req.width, req.height), model } };
+    return { status: 200, body: { blocks: mapBlocks(response.parsed_output, req.width, req.height, req.quality === "line"), model } };
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) {
       console.error("read-page: upstream rate limited");
