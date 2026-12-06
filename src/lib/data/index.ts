@@ -2,7 +2,7 @@ import { getAuthState } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
 import { LocalStore } from "./local";
 import { SupabaseStore } from "./supabase";
-import type { NotesStore } from "./types";
+import type { KnowledgeStore, NotesStore } from "./types";
 
 export * from "./types";
 
@@ -23,9 +23,7 @@ export function getStore(): NotesStore {
   return local;
 }
 
-import type { KnowledgeStore } from "./types";
-
-/** Contract stub: the data task makes both stores implement KnowledgeStore and returns the active one. */
+/** The active store as a KnowledgeStore (blocks, tags, links, settings). Same instance as getStore(). */
 export function getKnowledgeStore(): KnowledgeStore {
-  throw new Error("getKnowledgeStore not implemented yet");
+  return getStore() as NotesStore & KnowledgeStore;
 }
