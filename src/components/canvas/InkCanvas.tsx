@@ -1,0 +1,364 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
+import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
+import { drawBackground } from "@/lib/ink/pattern";
+import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
+import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
+import { simplifyPoints } from "@/lib/ink/simplify";
+
+export type CanvasTool = "pen" | "highlighter" | "eraser";
+
+export interface InkCanvasProps {
+  paper: PaperId;
+  pattern: PatternId;
+  strokes: Stroke[];
+  onChange(strokes: Stroke[]): void;
+  tool: CanvasTool;
+  color?: string;
+  size?: number;
+  /** Palm rejection: when true, finger touches never draw (they scroll instead). */
+  penOnly: boolean;
+}
+
+type Mode = "pen" | "highlighter" | "eraser";
+
+interface Active {
+  pointerId: number;
+  pointerType: string;
+  mode: Mode;
+  t0: number;
+  points: InkPoint[];
+  // eraser
+  working: Stroke[];
+  changed: boolean;
+  lastX: number;
+  lastY: number;
+}
+
+interface Pan {
+  pointerId: number;
+  lastY: number;
+  lastT: number;
+  velocity: number;
+}
+
+const HIGHLIGHT_DEFAULT = "#FACC15";
+
+function findScroller(el: HTMLElement | null): HTMLElement | null {
+  let cur = el?.parentElement ?? null;
+  while (cur) {
+    const oy = getComputedStyle(cur).overflowY;
+    if ((oy === "auto" || oy === "scroll") && cur.scrollHeight > cur.clientHeight) return cur;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+export function InkCanvas(props: InkCanvasProps) {
+  const { paper, pattern, strokes } = props;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const bgRef = useRef<HTMLCanvasElement>(null);
+  const inkRef = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const [cssWidth, setCssWidth] = useState(0);
+
+  const propsRef = useRef(props);
+  const activeRef = useRef<Active | null>(null);
+  const panRef = useRef<Pan | null>(null);
+  const rafRef = useRef(0);
+  const momentumRef = useRef(0);
+  /** The strokes array last drawn on the ink layer (lets us skip redundant redraws). */
+  const drawnRef = useRef<Stroke[] | null>(null);
+
+  useLayoutEffect(() => {
+    propsRef.current = props;
+  });
+
+  const scale = cssWidth / PAGE_WIDTH;
+
+  // Track the container width.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCssWidth(Math.round(el.getBoundingClientRect().width)));
+    ro.observe(el);
+    setCssWidth(Math.round(el.getBoundingClientRect().width));
+    return () => ro.disconnect();
+  }, []);
+
+  const dpr = () => Math.min(2, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
+
+  const prepare = useCallback((canvas: HTMLCanvasElement | null): CanvasRenderingContext2D | null => {
+    if (!canvas) return null;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const s = (canvas.width / PAGE_WIDTH);
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    return ctx;
+  }, []);
+
+  // Size the backing stores whenever the width changes (this clears them).
+  useLayoutEffect(() => {
+    if (cssWidth <= 0) return;
+    const d = dpr();
+    for (const c of [bgRef.current, inkRef.current, liveRef.current]) {
+      if (!c) continue;
+      c.width = Math.round(cssWidth * d);
+      c.height = Math.round((cssWidth * d * PAGE_HEIGHT) / PAGE_WIDTH);
+    }
+    drawnRef.current = null;
+  }, [cssWidth]);
+
+  // Background.
+  useEffect(() => {
+    if (cssWidth <= 0) return;
+    const ctx = prepare(bgRef.current);
+    if (ctx) drawBackground(ctx, paper, pattern, PAGE_WIDTH, PAGE_HEIGHT);
+  }, [cssWidth, paper, pattern, prepare]);
+
+  const redrawInk = useCallback(
+    (list: Stroke[]) => {
+      const c = inkRef.current;
+      const ctx = prepare(c);
+      if (!c || !ctx) return;
+      ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+      drawStrokes(ctx, list, { paper });
+      drawnRef.current = list;
+    },
+    [prepare, paper],
+  );
+
+  // Committed ink.
+  useEffect(() => {
+    if (cssWidth <= 0) return;
+    if (drawnRef.current === strokes) return;
+    redrawInk(strokes);
+  }, [cssWidth, strokes, redrawInk]);
+
+  // Re-draw when paper changes (ink tokens and the highlighter blend depend on it).
+  useEffect(() => {
+    if (cssWidth > 0) redrawInk(propsRef.current.strokes);
+  }, [paper, cssWidth, redrawInk]);
+
+  const paintLive = useCallback(() => {
+    rafRef.current = 0;
+    const a = activeRef.current;
+    const c = liveRef.current;
+    const ctx = prepare(c);
+    if (!c || !ctx) return;
+    ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+    if (!a) return;
+    const p = propsRef.current;
+    if (a.mode === "eraser") {
+      if (a.changed) redrawInk(a.working);
+      ctx.save();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = PAPERS[p.paper].accent;
+      ctx.fillStyle = PAPERS[p.paper].accent;
+      ctx.globalAlpha = 0.15;
+      ctx.beginPath();
+      ctx.arc(a.lastX, a.lastY, ERASER_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.8;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    drawStroke(
+      ctx,
+      {
+        id: "live",
+        tool: a.mode,
+        color: strokeColor(a.mode, p),
+        size: strokeSize(a.mode, p),
+        points: a.points,
+      },
+      { paper: p.paper },
+    );
+  }, [prepare, redrawInk]);
+
+  const schedule = useCallback(() => {
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(paintLive);
+  }, [paintLive]);
+
+  useEffect(
+    () => () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      cancelAnimationFrame(momentumRef.current);
+    },
+    [],
+  );
+
+  const toPage = (e: { clientX: number; clientY: number }): [number, number] => {
+    const r = liveRef.current!.getBoundingClientRect();
+    const k = PAGE_WIDTH / r.width;
+    return [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
+  };
+
+  const pressureOf = (e: PointerEvent | React.PointerEvent): number =>
+    e.pointerType === "mouse" ? 0.5 : e.pressure > 0 ? e.pressure : 0.5;
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activeRef.current) return; // another pointer is already drawing
+    const p = propsRef.current;
+
+    // Palm rejection applies to touch only. Fingers pan the page instead.
+    if (e.pointerType === "touch" && p.penOnly) {
+      cancelAnimationFrame(momentumRef.current);
+      panRef.current = { pointerId: e.pointerId, lastY: e.clientY, lastT: e.timeStamp, velocity: 0 };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic pointer */
+      }
+      return;
+    }
+    if (e.pointerType === "mouse" && e.button !== 0 && !(e.buttons & 32)) return;
+
+    e.preventDefault();
+    const penEraser = e.button === 5 || (e.buttons & 32) !== 0;
+    const mode: Mode = penEraser ? "eraser" : p.tool;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
+    const [x, y] = toPage(e);
+    activeRef.current = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      mode,
+      t0: e.timeStamp,
+      points: mode === "eraser" ? [] : [{ x, y, pressure: pressureOf(e), t: 0 }],
+      working: p.strokes,
+      changed: false,
+      lastX: x,
+      lastY: y,
+    };
+    if (mode === "eraser") eraseTo(activeRef.current, x, y);
+    schedule();
+  };
+
+  const eraseTo = (a: Active, x: number, y: number) => {
+    const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, ERASER_RADIUS);
+    if (ids.length) {
+      const set = new Set(ids);
+      a.working = a.working.filter((s) => !set.has(s.id));
+      a.changed = true;
+    }
+    a.lastX = x;
+    a.lastY = y;
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === e.pointerId) {
+      const el = findScroller(wrapRef.current);
+      const dy = pan.lastY - e.clientY;
+      if (el) el.scrollTop += dy;
+      const dt = Math.max(1, e.timeStamp - pan.lastT);
+      pan.velocity = 0.8 * pan.velocity + 0.2 * (dy / dt);
+      pan.lastY = e.clientY;
+      pan.lastT = e.timeStamp;
+      return;
+    }
+    const a = activeRef.current;
+    if (!a || a.pointerId !== e.pointerId) return;
+    const native = e.nativeEvent;
+    const coalesced = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+    const events: Array<PointerEvent | React.PointerEvent> = coalesced.length ? coalesced : [e];
+    for (const ev of events) {
+      const [x, y] = toPage(ev);
+      if (a.mode === "eraser") {
+        eraseTo(a, x, y);
+      } else {
+        a.points.push({ x, y, pressure: pressureOf(ev), t: Math.max(0, Math.round(ev.timeStamp - a.t0)) });
+      }
+    }
+    schedule();
+  };
+
+  const finish = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === e.pointerId) {
+      panRef.current = null;
+      const el = findScroller(wrapRef.current);
+      let v = pan.velocity * 16; // px per frame
+      const step = () => {
+        if (!el || Math.abs(v) < 0.5) return;
+        el.scrollTop += v;
+        v *= 0.94;
+        momentumRef.current = requestAnimationFrame(step);
+      };
+      momentumRef.current = requestAnimationFrame(step);
+      return;
+    }
+    const a = activeRef.current;
+    if (!a || a.pointerId !== e.pointerId) return;
+    activeRef.current = null;
+    const p = propsRef.current;
+    if (a.mode === "eraser") {
+      if (a.changed) {
+        drawnRef.current = a.working;
+        p.onChange(a.working);
+      }
+    } else if (a.points.length > 0) {
+      const stroke: Stroke = {
+        id: crypto.randomUUID(),
+        tool: a.mode,
+        color: strokeColor(a.mode, p),
+        size: strokeSize(a.mode, p),
+        points: simplifyPoints(a.points, 0.5),
+      };
+      const ctx = prepare(inkRef.current);
+      if (ctx) drawStroke(ctx, stroke, { paper: p.paper });
+      const next = [...p.strokes, stroke];
+      drawnRef.current = next;
+      p.onChange(next);
+    }
+    const live = prepare(liveRef.current);
+    live?.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      className="relative w-full select-none overflow-hidden"
+      style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}
+    >
+      <canvas ref={bgRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      <canvas ref={inkRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      <canvas
+        ref={liveRef}
+        role="img"
+        aria-label="Writing area"
+        data-testid="ink-live"
+        data-scale={scale}
+        className="absolute inset-0 h-full w-full"
+        style={{ touchAction: "none", cursor: props.tool === "eraser" ? "cell" : "crosshair" }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+    </div>
+  );
+}
+
+function strokeColor(mode: Mode, p: InkCanvasProps): string {
+  if (p.color) return p.color;
+  return mode === "highlighter" ? HIGHLIGHT_DEFAULT : INK_TOKEN;
+}
+
+function strokeSize(mode: Mode, p: InkCanvasProps): number {
+  if (p.size) return p.size;
+  return mode === "highlighter" ? 18 : 5;
+}

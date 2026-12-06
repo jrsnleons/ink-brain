@@ -1,0 +1,32 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { BottomTabs } from "./BottomTabs";
+import { Rail } from "./Rail";
+
+/** The note editor owns the whole main area (no padding, no outer scroll) and hides the phone tab bar. */
+function isNoteRoute(pathname: string) {
+  return pathname === "/note" || pathname.startsWith("/note/");
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const immersive = isNoteRoute(pathname);
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-bg text-text">
+      <Rail />
+      <main
+        id="main"
+        className={
+          immersive
+            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            : "flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 md:px-9 md:pb-8"
+        }
+      >
+        {children}
+      </main>
+      {!immersive && <BottomTabs />}
+    </div>
+  );
+}

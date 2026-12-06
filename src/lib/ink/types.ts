@@ -1,0 +1,19 @@
+// Shared ink contract. Coordinates are in page units (CSS px of the page at
+// zoom 1), so strokes are independent of screen size.
+export type InkPoint = { x: number; y: number; pressure: number; t: number };
+
+export type InkTool = "pen" | "highlighter";
+
+export type Stroke = {
+  id: string;
+  tool: InkTool;
+  /** CSS colour, or the token 'ink' meaning the current paper's ink colour (resolved at draw time; 'accent' likewise means the paper accent). */
+  color: string;
+  /** Base width in page units before pressure is applied. */
+  size: number;
+  points: InkPoint[];
+};
+
+/** Default page size in page units (A5-ish portrait). */
+export const PAGE_WIDTH = 1000;
+export const PAGE_HEIGHT = 1414;
