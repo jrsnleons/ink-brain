@@ -56,7 +56,8 @@ Each phase is a separate PR, reviewed by the orchestrator before merge.
 **Not now:** grouping sermons into series.
 
 ## Decisions log
-- **Phase 1:** The app is a static export (`out/`), so it can run inside Capacitor. There are no dynamic route segments; routes use query params (`/note/?id=…`). Server routes (the Anthropic calls) will be a separate small server deployment on Vercel. The APK calls that server.
+- **Phase 1 → 2:** One Next.js app, two builds. On Vercel it is a normal Next build, so the server routes (`src/app/api/**/route.server.ts`, e.g. `/api/read-page`) run there with `ANTHROPIC_API_KEY`. The APK uses `CAPACITOR=1 next build` (`npm run build:app`), a static export that leaves the server routes out (via `pageExtensions`) and calls the web app at `NEXT_PUBLIC_API_BASE`. There are no dynamic route segments; routes use query params (`/note/?id=…`).
+- **Phase 2:** AI reading requires sign-in (the server checks the Supabase token) so nobody else can spend the API key. Pages are rendered at 1 px = 1 page unit, so block boxes come back in page units. Web app: https://inkbrain-one.vercel.app (Vercel project `inkbrain`).
 - Without Supabase env vars, or when signed out with sync off, notes are stored on the device in IndexedDB (`LocalStore`). When signed in, they go to Supabase (`SupabaseStore`). Both implement `NotesStore` in `src/lib/data/types.ts`. Notes made locally are not yet copied up after sign-in; this is a later task.
 - Pen strokes made with the paper's default ink store `color: "ink"` (or `"accent"`), resolved per paper at draw time, so switching paper keeps the ink readable.
 - Supabase project: `inkbrain` (region ap-southeast-1). The schema is in `supabase/migrations/`. The client uses the publishable key only.

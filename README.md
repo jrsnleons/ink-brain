@@ -11,7 +11,12 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-Other scripts: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (static export to `out/`), `npm run cap:sync` (build and sync the Android project).
+Other scripts: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (normal Next build for Vercel, includes the server routes), `npm run build:app` (static export to `out/` for Capacitor), `npm run cap:sync` (`build:app` then sync the Android project).
+
+### Two builds
+
+- **Web (Vercel):** `npm run build`, a normal Next build. Server routes live in `src/app/api/**/route.server.ts` (currently `/api/read-page`, which calls Claude). Set `ANTHROPIC_API_KEY` in the Vercel project settings.
+- **APK:** `CAPACITOR=1` (`npm run build:app`) switches to `output: 'export'` and drops `server.ts` from `pageExtensions`, so route handlers are ignored. The APK calls the deployed web app: set `NEXT_PUBLIC_API_BASE` to its URL when building the APK.
 
 ## Environment variables
 
@@ -19,6 +24,8 @@ Copy `.env.example` to `.env.local` and fill in:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public anon key only)
+- `ANTHROPIC_API_KEY` (server only, set in Vercel; never `NEXT_PUBLIC_`)
+- `NEXT_PUBLIC_API_BASE` (APK builds only: the deployed web URL; empty on the web)
 
 Service-role keys and the Anthropic API key are server-only and never go in this repo, the client or the APK.
 

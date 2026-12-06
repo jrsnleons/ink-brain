@@ -1,0 +1,62 @@
+// Pure helpers for blocks and tags (no browser or store access).
+import type { BBox, Block, BlockInput } from "@/lib/data/types";
+import type { ReadBlock } from "@/lib/ai/types";
+
+/** Intersection over union of two rectangles. 0 when they do not overlap. */
+export function iou(a: BBox, b: BBox): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const union = a.w * a.h + b.w * b.h - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+export const MATCH_IOU = 0.3;
+
+/**
+ * Turn freshly read blocks into BlockInputs. A new block that overlaps an old block
+ * (IoU above the threshold) takes that block's id, so its tags and links survive.
+ * Each old block is used at most once; the best overlaps are paired first.
+ */
+export function matchBlocks(oldBlocks: Block[], read: ReadBlock[], threshold = MATCH_IOU): BlockInput[] {
+  const pairs: { n: number; o: number; score: number }[] = [];
+  read.forEach((nb, n) => {
+    oldBlocks.forEach((ob, o) => {
+      if (!ob.bbox) return;
+      const score = iou(nb.bbox, ob.bbox);
+      if (score > threshold) pairs.push({ n, o, score });
+    });
+  });
+  pairs.sort((a, b) => b.score - a.score);
+  const idFor = new Map<number, string>();
+  const used = new Set<number>();
+  for (const p of pairs) {
+    if (idFor.has(p.n) || used.has(p.o)) continue;
+    idFor.set(p.n, oldBlocks[p.o].id);
+    used.add(p.o);
+  }
+  return read.map((nb, n) => ({
+    ...(idFor.has(n) ? { id: idFor.get(n) } : {}),
+    bbox: nb.bbox,
+    text: nb.text,
+    order: n,
+    suggested_tags: nb.suggested_tags,
+  }));
+}
+
+/** "#Prayer  " -> "prayer". Empty string when nothing usable is left. */
+export function normalizeTagName(raw: string): string {
+  return raw.trim().replace(/^#+/, "").trim().replace(/\s+/g, "-").toLowerCase();
+}
+
+// Tag dots and chips on the black chrome. Colours come from the Tags design.
+const TAG_COLORS = ["#B9A2FF", "#F2C46B", "#86D9A8", "#8CC4F2", "#6FD6CB", "#F49AD0", "#F59A8E", "#C3C8D0", "#E8B871"];
+
+export function tagColor(tag: { name: string; color: string | null }): string {
+  if (tag.color && /^#[0-9a-f]{6}$/i.test(tag.color)) return tag.color;
+  let h = 0;
+  for (const ch of tag.name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TAG_COLORS[h % TAG_COLORS.length];
+}

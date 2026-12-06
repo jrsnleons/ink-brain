@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import type { Block } from "@/lib/data/types";
+import { iou, matchBlocks, normalizeTagName, tagColor } from "./blocks";
+
+const block = (id: string, bbox: Block["bbox"]): Block => ({
+  id,
+  note_id: "n",
+  page_id: "p",
+  bbox,
+  text: id,
+  ink_ref: null,
+  video_time_s: null,
+  is_prayer: false,
+  order: 0,
+  suggested_tags: [],
+  created_at: "",
+  updated_at: "",
+});
+
+describe("iou", () => {
+  it("is 1 for identical boxes and 0 for disjoint ones", () => {
+    const a = { x: 0, y: 0, w: 100, h: 50 };
+    expect(iou(a, a)).toBe(1);
+    expect(iou(a, { x: 200, y: 200, w: 10, h: 10 })).toBe(0);
+  });
+  it("computes partial overlap", () => {
+    expect(iou({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 0, w: 10, h: 10 })).toBeCloseTo(50 / 150);
+  });
+});
+
+describe("matchBlocks", () => {
+  const old = [block("a", { x: 0, y: 0, w: 100, h: 40 }), block("b", { x: 0, y: 100, w: 100, h: 40 })];
+  it("keeps ids of overlapping blocks and gives new ones none", () => {
+    const out = matchBlocks(old, [
+      { bbox: { x: 2, y: 102, w: 100, h: 40 }, text: "second", suggested_tags: ["x"] },
+      { bbox: { x: 0, y: 300, w: 100, h: 40 }, text: "new", suggested_tags: [] },
+    ]);
+    expect(out[0].id).toBe("b");
+    expect(out[1].id).toBeUndefined();
+    expect(out.map((o) => o.order)).toEqual([0, 1]);
+  });
+  it("uses each old block once, best overlap first", () => {
+    const out = matchBlocks(old, [
+      { bbox: { x: 0, y: 10, w: 100, h: 40 }, text: "weaker", suggested_tags: [] },
+      { bbox: { x: 0, y: 0, w: 100, h: 40 }, text: "better", suggested_tags: [] },
+    ]);
+    expect(out[1].id).toBe("a");
+    expect(out[0].id).toBeUndefined();
+  });
+  it("ignores overlaps at or below the threshold", () => {
+    const out = matchBlocks(old, [{ bbox: { x: 80, y: 0, w: 100, h: 40 }, text: "edge", suggested_tags: [] }]);
+    expect(out[0].id).toBeUndefined();
+  });
+});
+
+describe("tags", () => {
+  it("normalizes names", () => {
+    expect(normalizeTagName("  #Be Still ")).toBe("be-still");
+    expect(normalizeTagName("###")).toBe("");
+  });
+  it("gives a stable colour", () => {
+    expect(tagColor({ name: "prayer", color: null })).toBe(tagColor({ name: "Prayer", color: null }));
+    expect(tagColor({ name: "x", color: "#112233" })).toBe("#112233");
+  });
+});
