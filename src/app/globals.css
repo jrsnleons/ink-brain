@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+/* Chrome is ALWAYS AMOLED black. No light mode, no theme toggle, no
+   prefers-color-scheme switching. Only the note paper changes (src/lib/paper.ts). */
+:root {
+  color-scheme: dark;
+
+  --chrome-bg: #000000;
+  --chrome-surface: #0a0a0a;
+  --chrome-surface-2: #0d0d0d;
+  --chrome-elevated: #161616;
+  --chrome-border: #1a1a1a;
+  --chrome-border-strong: #262626;
+  --chrome-border-soft: #1f1f1f;
+  --chrome-text: #ededed;
+  --chrome-text-muted: #9a9a9a;
+  --chrome-text-strong: #ffffff;
+  --chrome-accent: #a78bfa;
+  --chrome-on-accent: #0a0a0a;
+  --chrome-success: #34d399;
+}
+
+@theme inline {
+  --color-bg: var(--chrome-bg);
+  --color-surface: var(--chrome-surface);
+  --color-surface-2: var(--chrome-surface-2);
+  --color-elevated: var(--chrome-elevated);
+  --color-border: var(--chrome-border);
+  --color-border-strong: var(--chrome-border-strong);
+  --color-border-soft: var(--chrome-border-soft);
+  --color-text: var(--chrome-text);
+  --color-text-muted: var(--chrome-text-muted);
+  --color-text-strong: var(--chrome-text-strong);
+  --color-accent: var(--chrome-accent);
+  --color-on-accent: var(--chrome-on-accent);
+  --color-success: var(--chrome-success);
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
+  --font-hand: "Caveat", "Segoe Script", cursive;
+
+  --radius-nav: 10px;
+  --radius-card: 12px;
+}
+
+html {
+  background: #000000;
+  color-scheme: dark;
+}
+
+body {
+  background: #000000;
+  color: #ededed;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: 2px;
+}
