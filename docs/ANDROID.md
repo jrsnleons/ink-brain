@@ -86,3 +86,15 @@ These are also accepted as `-P` gradle properties. `-PversionName` and `-Pversio
 - Sign-in and sync, AI reading and Bible fetches over the network from `https://localhost`.
 - Split screen / floating window resizing.
 - Release signing with your keystore.
+
+## Optimised release builds (current default)
+
+Every CI run now builds an **optimised release APK** (R8 code shrinking, resource
+shrinking, not debuggable). Signing:
+
+- If the four `ANDROID_KEY*` secrets are set, that key is used (best: permanent).
+- Otherwise CI signs with a **sideload key kept in the GitHub Actions cache**, so
+  each new APK installs over the previous one and keeps your data. GitHub may evict
+  an unused cache after ~7 days; if that happens, a new key is made and Android will
+  ask you to uninstall the old app first (sync keeps your notes in Supabase). Set the
+  secrets to avoid this.

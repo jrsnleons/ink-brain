@@ -42,21 +42,20 @@ jobs:
           done
           exit $missing
 
-      - name: Decide build type and version
+      - name: Decide signing and version
         id: meta
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          # Always an optimised release build (R8 + resource shrinking, not debuggable).
+          echo "type=release" >> "$GITHUB_OUTPUT"
+          echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
+          echo "apk=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+          echo "debuggable=0" >> "$GITHUB_OUTPUT"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "type=release" >> "$GITHUB_OUTPUT"
-            echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
-            echo "apk=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
-            echo "debuggable=0" >> "$GITHUB_OUTPUT"
+            echo "signing=secrets" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Signing secrets are not set, building a debug APK instead."
-            echo "type=debug" >> "$GITHUB_OUTPUT"
-            echo "task=assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "apk=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "debuggable=1" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing secrets are not set: signing with the cached sideload key (see docs/ANDROID.md)."
+            echo "signing=sideload" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -82,24 +81,55 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode keystore
-        if: steps.meta.outputs.type == 'release'
+      - name: Use signing key from secrets
+        if: steps.meta.outputs.signing == 'secrets'
         run: |
           KS="$RUNNER_TEMP/inkbrain.keystore"
           echo "$KEYSTORE_B64" | base64 -d > "$KS"
-          echo "INKBRAIN_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+          {
+            echo "INKBRAIN_KEYSTORE_FILE=$KS"
+            echo "INKBRAIN_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "INKBRAIN_KEY_ALIAS=$KEY_ALIAS"
+            echo "INKBRAIN_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # Without secrets, keep ONE sideload key in the Actions cache so every APK is signed
+      # the same way and installs over the previous one (keeps the app's data). This key is
+      # for personal sideloading only; it is not committed anywhere.
+      - name: Restore sideload signing key
+        if: steps.meta.outputs.signing == 'sideload'
+        uses: actions/cache@v4
+        with:
+          path: ~/.inkbrain-signing
+          key: inkbrain-sideload-keystore-v1
+
+      - name: Use sideload signing key
+        if: steps.meta.outputs.signing == 'sideload'
+        run: |
+          KS="$HOME/.inkbrain-signing/sideload.keystore"
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias inkbrain \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass inkbrain-sideload -keypass inkbrain-sideload \
+              -dname "CN=Inkbrain, O=Personal"
+          fi
+          {
+            echo "INKBRAIN_KEYSTORE_FILE=$KS"
+            echo "INKBRAIN_KEYSTORE_PASSWORD=inkbrain-sideload"
+            echo "INKBRAIN_KEY_ALIAS=inkbrain"
+            echo "INKBRAIN_KEY_PASSWORD=inkbrain-sideload"
+          } >> "$GITHUB_ENV"
 
       - name: Build APK
         working-directory: android
-        env:
-          INKBRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          INKBRAIN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          INKBRAIN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew ${{ steps.meta.outputs.task }} \
             -PversionName="${{ steps.meta.outputs.version }}" \
             -PversionCode="${{ github.run_number }}"
+          # Fail if the release APK is not signed (an unsigned APK cannot be installed).
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | head -3
 
       - name: Name the APK
         id: apk
