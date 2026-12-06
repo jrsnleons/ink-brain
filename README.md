@@ -21,3 +21,14 @@ Copy `.env.example` to `.env.local` and fill in:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public anon key only)
 
 Service-role keys and the Anthropic API key are server-only and never go in this repo, the client or the APK.
+
+## Android
+
+The Android project in `android/` wraps the static export (`out/`) with Capacitor. It has no Google services (no Firebase, Play Services or Google sign-in) and an always-black theme.
+
+```bash
+npm run cap:sync        # build the web app and copy it into android/
+npx cap open android    # open in Android Studio, then Run / Build APK
+```
+
+The `inkbrain://auth-callback` deep link is registered on `MainActivity` for Supabase auth redirects (wired up in phase 5). See [supabase/README.md](./supabase/README.md) for backend setup.
