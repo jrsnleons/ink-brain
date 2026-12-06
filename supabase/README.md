@@ -16,18 +16,11 @@ Either:
 
 The migration enables the `vector` extension (in the `extensions` schema), creates all tables, indexes, `updated_at` triggers and owner-only row-level security policies.
 
-## 3. Enable email auth
+## 3. Create the one user
 
-Authentication > Providers > Email: enable it, with both **password** and **magic link** sign-in. Decide whether to require email confirmation (recommended on; sign-up then sends a confirmation mail).
+Inkbrain has a single owner and one password, no accounts UI. In Supabase: Authentication > Users > Add user > Create new user. Email `me@inkbrain.app` (or whatever you set as `NEXT_PUBLIC_OWNER_EMAIL`; it never receives mail), your password, and tick **Auto Confirm User**. Then turn off **Allow new users to sign up** (Authentication > Sign In / Providers) so nobody else can register.
 
-## 4. Redirect URLs
-
-Authentication > URL Configuration:
-
-- **Site URL:** the web URL where the app is served (for local development `http://localhost:3000`).
-- **Redirect URLs:** add the web URL with a trailing `/` (e.g. `https://your-app.example/` and `http://localhost:3000/`) and the APK deep link `inkbrain://auth-callback`.
-
-## 5. Environment variables
+## 4. Environment variables
 
 Copy `.env.example` to `.env.local` (never commit it) and set:
 

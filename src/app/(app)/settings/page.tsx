@@ -190,7 +190,7 @@ function BibleSection() {
 }
 
 export default function SettingsPage() {
-  const { status, user } = useAuth();
+  const { status } = useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -217,10 +217,7 @@ export default function SettingsPage() {
         </h2>
         {status === "signed-in" ? (
           <div className="flex items-center gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-xs text-text-muted">Signed in as</span>
-              <span className="truncate text-sm font-medium">{user?.email ?? "Unknown email"}</span>
-            </div>
+            <span className="min-w-0 flex-1 text-sm font-medium">Signed in</span>
             <button
               type="button"
               onClick={handleSignOut}

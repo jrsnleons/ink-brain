@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Logo } from "@/components/shell/icons";
-import { isSupabaseConfigured, sendMagicLink, signInWithPassword, signUpWithPassword, useAuth } from "@/lib/auth";
+import { isSupabaseConfigured, signInWithOwnerPassword, useAuth } from "@/lib/auth";
 
 const inputClass =
   "h-11 w-full rounded-[10px] border border-border-strong bg-bg px-3.5 text-[15px] text-text placeholder:text-[#6A6A6A]";
@@ -14,44 +14,27 @@ export default function SignInPage() {
   const router = useRouter();
   const { status } = useAuth();
   const configured = isSupabaseConfigured();
-  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
     if (status === "signed-in") router.replace("/");
   }, [status, router]);
 
-  async function run(fn: () => Promise<{ error: string | null }>, success?: string) {
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
     setBusy(true);
     setError(null);
-    setInfo(null);
     try {
-      const { error: err } = await fn();
+      const { error: err } = await signInWithOwnerPassword(password);
       if (err) setError(err);
-      else if (success) setInfo(success);
+      else router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
-  }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const fn = mode === "sign-in" ? signInWithPassword : signUpWithPassword;
-    void run(() => fn(email, password), mode === "sign-up" ? "Check your email to confirm your account." : undefined);
-  }
-
-  function onMagicLink() {
-    if (!email) {
-      setError("Enter your email first.");
-      return;
-    }
-    void run(() => sendMagicLink(email), "Magic link sent. Check your email.");
   }
 
   return (
@@ -75,38 +58,20 @@ export default function SignInPage() {
             </Link>
           </>
         ) : (
-          <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate={false}>
-            <h1 className="m-0 font-serif text-[28px] font-medium">
-              {mode === "sign-in" ? "Sign in" : "Create account"}
-            </h1>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="email" className="text-[13px] text-text-muted">
-                Email
-              </label>
-              <HwInput
-                noHandwriting
-                id="email"
-                type="email"
-                name="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={inputClass}
-              />
-            </div>
+          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <h1 className="m-0 font-serif text-[28px] font-medium">Welcome back</h1>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password" className="text-[13px] text-text-muted">
                 Password
               </label>
               <HwInput
                 noHandwriting
+                autoFocus
                 id="password"
                 type="password"
                 name="password"
-                autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                autoComplete="current-password"
                 required
-                minLength={mode === "sign-up" ? 8 : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className={inputClass}
@@ -118,37 +83,13 @@ export default function SignInPage() {
                 {error}
               </p>
             )}
-            {info && (
-              <p role="status" className="text-[13px] text-success">
-                {info}
-              </p>
-            )}
 
             <button
               type="submit"
               disabled={busy}
               className="h-11 rounded-xl bg-accent text-sm font-semibold text-on-accent disabled:opacity-60"
             >
-              {mode === "sign-in" ? "Sign in" : "Create account"}
-            </button>
-            <button
-              type="button"
-              onClick={onMagicLink}
-              disabled={busy}
-              className="h-11 rounded-xl border border-border-strong text-sm font-medium disabled:opacity-60"
-            >
-              Email me a magic link
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === "sign-in" ? "sign-up" : "sign-in");
-                setError(null);
-                setInfo(null);
-              }}
-              className="min-h-11 text-[13px] text-[#C4B5FD]"
-            >
-              {mode === "sign-in" ? "New here? Create account" : "Already have an account? Sign in"}
+              Unlock
             </button>
           </form>
         )}

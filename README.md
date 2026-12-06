@@ -24,8 +24,11 @@ Copy `.env.example` to `.env.local` and fill in:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public anon key only)
+- `NEXT_PUBLIC_OWNER_EMAIL` (optional; the single account's email, default `me@inkbrain.app`)
 - `ANTHROPIC_API_KEY` (server only, set in Vercel; never `NEXT_PUBLIC_`)
 - `NEXT_PUBLIC_API_BASE` (APK builds only: the deployed web URL; empty on the web)
+
+Sign-in is one password. In Supabase create one user (Authentication > Users > Add user, email `me@inkbrain.app`, your password, Auto Confirm), then turn off "Allow new users to sign up".
 
 Service-role keys and the Anthropic API key are server-only and never go in this repo, the client or the APK.
 
@@ -38,4 +41,4 @@ npm run cap:sync        # build the web app and copy it into android/
 npx cap open android    # open in Android Studio, then Run / Build APK
 ```
 
-The `inkbrain://auth-callback` deep link is registered on `MainActivity` for Supabase auth redirects (wired up in phase 5). See [supabase/README.md](./supabase/README.md) for backend setup.
+The `inkbrain://auth-callback` deep link is registered on `MainActivity` (currently unused: sign-in is password only). See [supabase/README.md](./supabase/README.md) for backend setup.
