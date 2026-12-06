@@ -1,14 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, type CSSProperties } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { PenIcon } from "@/components/shell/icons";
 import { getStore, type NoteType } from "@/lib/data";
 import { journalTitle, setDearGod } from "@/lib/journal";
 import { PAPERS, PATTERNS, type PaperId, type PatternId } from "@/lib/paper";
+import { parseYouTubeId, thumbnailUrl, watchUrl } from "@/lib/youtube";
 
-type Creatable = "quick" | "journal" | "freeform";
+type Creatable = "quick" | "journal" | "freeform" | "video";
 
 const TYPES: {
   id: Creatable;
@@ -21,10 +23,10 @@ const TYPES: {
   { id: "quick", label: "Quick note", desc: "Catch a thought before it is gone", pattern: "grid", paper: "white", text: "Remember to…" },
   { id: "journal", label: "Journal", desc: "Prayers and long entries. “Dear God, …”", pattern: "lined", paper: "sepia", text: "Dear God," },
   { id: "freeform", label: "Freeform", desc: "Sermon notes and mind maps on an endless canvas", pattern: "dotted", paper: "white", text: "Sermon — " },
+  { id: "video", label: "Watch & write", desc: "A YouTube video beside your notes", pattern: "lined", paper: "white", text: "Notes on the video…" },
 ];
 
 const LATER = [
-  { label: "Watch & write", desc: "A YouTube video beside your notes" },
   { label: "Web clip", desc: "Save an excerpt from a link" },
 ];
 
@@ -58,12 +60,27 @@ function patternStyle(kind: PatternId, paper: PaperId, big: boolean): CSSPropert
   }
 }
 
+const noopSubscribe = () => () => {};
 const sectionTitle = "m-0 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted";
 const optionBase = "rounded-[14px] border-[1.5px] text-left";
 
 export default function NewNotePage() {
+  return (
+    <Suspense fallback={null}>
+      <NewNoteForm />
+    </Suspense>
+  );
+}
+
+function NewNoteForm() {
   const router = useRouter();
-  const [type, setType] = useState<Creatable>("quick");
+  const params = useSearchParams();
+  const [type, setType] = useState<Creatable>(() => {
+    const t = params.get("type");
+    return TYPES.some((x) => x.id === t) ? (t as Creatable) : "quick";
+  });
+  const [link, setLink] = useState("");
+  const canPaste = useSyncExternalStore(noopSubscribe, () => !!navigator.clipboard?.readText, () => false);
   const [paperChoice, setPaperChoice] = useState<PaperId | null>(null);
   const [patternChoice, setPatternChoice] = useState<PatternId | null>(null);
   const [dear, setDear] = useState(true);
@@ -82,7 +99,18 @@ export default function NewNotePage() {
     setPatternChoice(null);
   }
 
+  const videoId = type === "video" ? parseYouTubeId(link) : null;
+
+  async function pasteLink() {
+    try {
+      setLink((await navigator.clipboard.readText()).trim());
+    } catch {
+      setError("Could not read the clipboard. Paste the link into the field instead.");
+    }
+  }
+
   async function create() {
+    if (type === "video" && !videoId) return;
     setBusy(true);
     setError(null);
     try {
@@ -91,6 +119,7 @@ export default function NewNotePage() {
         title: type === "journal" ? journalTitle() : "",
         paper,
         pattern,
+        ...(videoId ? { video_url: watchUrl(videoId) } : {}),
       });
       if (type === "journal") setDearGod(note.id, dear);
       router.push(`/note/?id=${encodeURIComponent(note.id)}`);
@@ -145,6 +174,55 @@ export default function NewNotePage() {
             ))}
           </div>
         </section>
+
+        {type === "video" && (
+          <section className="flex flex-col gap-2.5" aria-labelledby="link-title">
+            <h2 id="link-title" className={sectionTitle}>
+              YouTube link
+            </h2>
+            <div className="flex gap-2">
+              <HwInput
+                type="text"
+                inputMode="url"
+                label="YouTube link"
+                aria-label="YouTube link"
+                placeholder="https://youtu.be/…"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                wrapperClassName="relative block min-w-0 flex-1"
+                className="h-12 w-full rounded-[14px] border border-border-soft bg-surface px-4 text-[15px] text-text placeholder:text-text-muted"
+              />
+              {canPaste && (
+                <button
+                  type="button"
+                  onClick={pasteLink}
+                  className="h-12 shrink-0 rounded-[14px] border border-border-soft bg-surface px-4 text-sm font-medium hover:bg-[#141414]"
+                >
+                  Paste link
+                </button>
+              )}
+            </div>
+            {videoId ? (
+              <div className="flex items-center gap-3 rounded-[14px] border border-border-soft bg-surface p-2.5" data-testid="video-found">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={thumbnailUrl(videoId)} alt="" width={120} height={68} className="h-[68px] w-[120px] shrink-0 rounded-lg bg-[#141414] object-cover" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-[#86EFAC]">Video found</span>
+                  <span className="text-xs text-text-muted">youtube.com · {videoId}</span>
+                </span>
+              </div>
+            ) : (
+              link.trim() !== "" && (
+                <p role="alert" className="m-0 text-[13px] text-[#F5A3A3]">
+                  That does not look like a YouTube link. Try one like youtu.be/… or youtube.com/watch?v=…
+                </p>
+              )
+            )}
+          </section>
+        )}
 
         <section className="flex flex-col gap-2.5" aria-labelledby="pattern-title">
           <h2 id="pattern-title" className={sectionTitle}>
@@ -258,7 +336,7 @@ export default function NewNotePage() {
         <button
           type="button"
           onClick={create}
-          disabled={busy}
+          disabled={busy || (type === "video" && !videoId)}
           className="flex h-[52px] items-center justify-center gap-2.5 rounded-[14px] bg-accent text-[15px] font-semibold text-on-accent disabled:opacity-60"
         >
           <PenIcon />
