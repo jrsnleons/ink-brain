@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_SETTINGS,
+  type ApplicationItem,
   type Block,
   type BlockInput,
+  type Devotional,
+  type DevotionalStore,
+  type ImportedDevotional,
   type KnowledgeStore,
   type Link,
   type Note,
@@ -31,6 +35,8 @@ import {
   sortPrayers,
   validateVerseRef,
 } from "./prayerUtil";
+import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
+import type { PaperId, PatternId } from "@/lib/paper";
 
 const NOTEBOOK_COLS = "id,name,default_paper,default_pattern";
 const NOTE_COLS = "id,notebook_id,type,title,paper,pattern,video_url,created_at,updated_at";
@@ -40,6 +46,8 @@ const BLOCK_COLS =
 const TAG_COLS = "id,name,color";
 const LINK_COLS = "id,from_block_id,to_note_id,to_block_id";
 const PRAYER_COLS = "id,block_id,text,category,status,answered_at,answer_note,prayed_count,created_at,updated_at";
+const DEVO_COLS =
+  "id,note_id,source_id,source_url,title,devo_date,passage_ref,passage,questions,reading,site_prayer,sections,application,created_at,updated_at";
 const VERSE_COLS = "id,block_id,book,chapter,verse_from,verse_to";
 
 // verse_refs.book is text in the database ('43'); the app uses the number 1..66.
@@ -69,7 +77,7 @@ function fail(error: { message: string } | null): asserts error is null {
 }
 
 /** Supabase-backed store. Rows are scoped to the signed-in user by RLS. */
-export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore {
+export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore, DevotionalStore {
   readonly kind = "supabase" as const;
 
   constructor(private db: SupabaseClient) {}
@@ -131,8 +139,111 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
 
   async deleteNote(id: string): Promise<void> {
     // Pages are removed by ON DELETE CASCADE.
+    // The devotionals row is removed the same way.
     const { error } = await this.db.from("notes").delete().eq("id", id);
     fail(error);
+  }
+
+  // ---- Devotionals ----
+
+  private toDevotional(r: Record<string, unknown>): Devotional {
+    const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+    return {
+      ...(r as unknown as Devotional),
+      passage: arr(r.passage),
+      questions: arr(r.questions),
+      reading: arr(r.reading),
+      sections: arr(r.sections),
+      application: arr(r.application),
+    };
+  }
+
+  async createDevotional(
+    from: ImportedDevotional,
+    opts?: { paper?: PaperId; pattern?: PatternId },
+  ): Promise<{ note: Note; devotional: Devotional }> {
+    const existing = await this.findDevotionalBySource(from.source_id);
+    if (existing) {
+      const note = await this.getNote(existing.note_id);
+      if (note) return { note, devotional: existing };
+    }
+    const note = await this.createNote({
+      type: "devotional",
+      title: noteTitleFor(from),
+      paper: opts?.paper ?? "sepia",
+      pattern: opts?.pattern ?? "dotted",
+    });
+    try {
+      const sections = buildSections(from.questions);
+      const pageRows = pageSpecs(sections).map((p) => ({ note_id: note.id, index: p.index, strokes: [], width: p.width, height: p.height }));
+      const pages = await this.db.from("pages").insert(pageRows);
+      fail(pages.error);
+      const { data, error } = await this.db
+        .from("devotionals")
+        .insert({
+          note_id: note.id,
+          source_id: from.source_id,
+          source_url: from.source_url,
+          title: from.title,
+          devo_date: from.date,
+          passage_ref: from.passage_ref,
+          passage: from.passage,
+          questions: from.questions,
+          reading: from.reading,
+          site_prayer: from.site_prayer,
+          sections,
+          application: [],
+        })
+        .select(DEVO_COLS)
+        .single();
+      fail(error);
+      return { note, devotional: this.toDevotional(data as Record<string, unknown>) };
+    } catch (e) {
+      // Do not leave a half-made note behind.
+      await this.db.from("notes").delete().eq("id", note.id);
+      throw e;
+    }
+  }
+
+  async getDevotionalByNote(noteId: string): Promise<Devotional | null> {
+    const { data, error } = await this.db.from("devotionals").select(DEVO_COLS).eq("note_id", noteId).maybeSingle();
+    fail(error);
+    return data ? this.toDevotional(data as Record<string, unknown>) : null;
+  }
+
+  async listDevotionals(limit?: number): Promise<Devotional[]> {
+    let q = this.db
+      .from("devotionals")
+      .select(DEVO_COLS)
+      .order("devo_date", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false });
+    if (limit) q = q.limit(limit);
+    const { data, error } = await q;
+    fail(error);
+    return (data ?? []).map((r) => this.toDevotional(r as Record<string, unknown>));
+  }
+
+  async findDevotionalBySource(sourceId: string): Promise<Devotional | null> {
+    const { data, error } = await this.db
+      .from("devotionals")
+      .select(DEVO_COLS)
+      .eq("source_id", sourceId)
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    fail(error);
+    return data ? this.toDevotional(data as Record<string, unknown>) : null;
+  }
+
+  async updateApplication(devotionalId: string, items: ApplicationItem[]): Promise<Devotional> {
+    const { data, error } = await this.db
+      .from("devotionals")
+      .update({ application: cleanApplication(items) })
+      .eq("id", devotionalId)
+      .select(DEVO_COLS)
+      .single();
+    fail(error);
+    return this.toDevotional(data as Record<string, unknown>);
   }
 
   async listPages(noteId: string): Promise<Page[]> {

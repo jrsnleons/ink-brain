@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<NoteType, string> = {
   freeform: "Freeform",
   video: "Watch & write",
   webclip: "Web clip",
+  devotional: "Devotional",
 };
 
 const noteHref = (id: string) => `/note/?id=${encodeURIComponent(id)}&view=text`;
