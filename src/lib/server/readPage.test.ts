@@ -140,6 +140,25 @@ describe("handleReadPage", () => {
     expect(params.output_config.effort).toBe("medium");
   });
 
+  it("reads quality line with haiku, low effort, the short-entry prompt and no tags", async () => {
+    const { deps, parse } = setup({
+      parsed_output: {
+        blocks: [{ x: 1, y: 1, w: 50, h: 20, text: " Sunday sermon ", suggested_tags: ["church"], prayer_request: true }],
+      },
+      stop_reason: "end_turn",
+    });
+    const r = await handleReadPage(AUTH, body({ quality: "line", image: pngB64(300, 60), width: 300, height: 60 }), deps);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      model: "claude-haiku-5-5",
+      blocks: [{ text: "Sunday sermon", suggested_tags: [], prayer_request: false }],
+    });
+    const params = (parse.mock.calls[0] as unknown[])[0] as { model: string; system: string; output_config: { effort: string } };
+    expect(params.model).toBe("claude-haiku-5-5");
+    expect(params.output_config.effort).toBe("low");
+    expect(params.system).toContain("single short handwritten entry for a text box");
+  });
+
   it("rate limits a user after 20 calls per minute", async () => {
     const { deps } = setup();
     for (let i = 0; i < 20; i++) expect((await handleReadPage(AUTH, body(), deps)).status).toBe(200);
