@@ -19,8 +19,9 @@ jobs:
     timeout-minutes: 30
     env:
       # Public values only (repository Variables, not Secrets). Nothing secret goes into the APK.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://duojyajexlptvqpnenqg.supabase.co' }}
+      # The publishable key is meant for clients (row-level security protects the data); it is not a secret.
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_ytd9G_Bv_DXi5a92qeZFyg_d82UNCOg' }}
       NEXT_PUBLIC_API_BASE: ${{ vars.NEXT_PUBLIC_API_BASE || 'https://inkbrain-one.vercel.app' }}
       NEXT_PUBLIC_OWNER_EMAIL: ${{ vars.NEXT_PUBLIC_OWNER_EMAIL }}
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
