@@ -45,3 +45,78 @@ export interface NotesStore {
   /** Upsert by (note_id, index). */
   savePage(page: Omit<Page, "id"> & { id?: string }): Promise<Page>;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 2: blocks (recognised text), tags, links, settings
+// ---------------------------------------------------------------------------
+
+/** Rectangle in page units (same coordinate space as strokes). */
+export type BBox = { x: number; y: number; w: number; h: number };
+
+/** One paragraph or line group recognised on a page. */
+export type Block = {
+  id: string;
+  note_id: string;
+  page_id: string | null;
+  bbox: BBox | null;
+  text: string;
+  ink_ref: string | null;
+  video_time_s: number | null;
+  is_prayer: boolean;
+  order: number;
+  /** Tag names the AI suggested. Never applied until the user accepts one. */
+  suggested_tags: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type BlockInput = Pick<Block, "bbox" | "text" | "order" | "suggested_tags"> & {
+  /** Keep an existing block's id (and its tags/links) when re-reading a page. */
+  id?: string;
+};
+
+export type Tag = { id: string; name: string; color: string | null };
+
+export type Link = {
+  id: string;
+  from_block_id: string;
+  to_note_id: string | null;
+  to_block_id: string | null;
+};
+
+export type Settings = {
+  /** Ask before sending a journal page to the AI. Default true. */
+  ask_before_ai_journal: boolean;
+  /** Read pages automatically a few seconds after writing stops. Default false. */
+  auto_read: boolean;
+};
+
+export const DEFAULT_SETTINGS: Settings = { ask_before_ai_journal: true, auto_read: false };
+
+export type TaggedBlock = Block & { note_title: string; note_type: NoteType };
+
+/** Blocks, tags, links and settings. Implemented by LocalStore and SupabaseStore. */
+export interface KnowledgeStore {
+  listBlocks(noteId: string): Promise<Block[]>;
+  /** Replace all blocks of one page. Inputs with an existing id keep that block (and its tags/links). */
+  replacePageBlocks(noteId: string, pageId: string, blocks: BlockInput[]): Promise<Block[]>;
+  updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "is_prayer">>): Promise<Block>;
+
+  listTags(): Promise<(Tag & { count: number })[]>;
+  createTag(name: string, color?: string | null): Promise<Tag>;
+  renameTag(id: string, name: string): Promise<Tag>;
+  deleteTag(id: string): Promise<void>;
+  /** tag ids per block for one note */
+  listBlockTags(noteId: string): Promise<Record<string, string[]>>;
+  setBlockTags(blockId: string, tagIds: string[]): Promise<void>;
+  listBlocksByTag(tagId: string): Promise<TaggedBlock[]>;
+
+  listLinks(noteId: string): Promise<Link[]>;
+  createLink(input: Omit<Link, "id">): Promise<Link>;
+  deleteLink(id: string): Promise<void>;
+  /** Notes whose title contains the query (case-insensitive), for the link picker. */
+  searchNotes(query: string, limit?: number): Promise<Note[]>;
+
+  getSettings(): Promise<Settings>;
+  updateSettings(patch: Partial<Settings>): Promise<Settings>;
+}

@@ -22,3 +22,10 @@ export function getStore(): NotesStore {
   local ??= new LocalStore();
   return local;
 }
+
+import type { KnowledgeStore } from "./types";
+
+/** Contract stub: the data task makes both stores implement KnowledgeStore and returns the active one. */
+export function getKnowledgeStore(): KnowledgeStore {
+  throw new Error("getKnowledgeStore not implemented yet");
+}
