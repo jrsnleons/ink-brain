@@ -64,7 +64,7 @@ export function Rail() {
   return (
     <nav
       aria-label="Main"
-      className="hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 md:flex"
+      className="hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 tab:flex"
     >
       <div className="flex items-center gap-2.5 px-1.5">
         <Logo />

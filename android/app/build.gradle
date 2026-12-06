@@ -7,8 +7,9 @@ android {
         applicationId "app.inkbrain"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Overridden by CI: -PversionCode=<run number> -PversionName=<package.json version>
+        versionCode (project.findProperty("versionCode") ?: "1").toInteger()
+        versionName (project.findProperty("versionName") ?: "0.0.0-dev")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,29 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing: values come from gradle properties or environment variables only
+    // (never committed). Without them, the release build stays unsigned.
+    def ksFile = (project.findProperty("INKBRAIN_KEYSTORE_FILE") ?: System.getenv("INKBRAIN_KEYSTORE_FILE"))
+    def ksPass = (project.findProperty("INKBRAIN_KEYSTORE_PASSWORD") ?: System.getenv("INKBRAIN_KEYSTORE_PASSWORD"))
+    def ksAlias = (project.findProperty("INKBRAIN_KEY_ALIAS") ?: System.getenv("INKBRAIN_KEY_ALIAS"))
+    def ksKeyPass = (project.findProperty("INKBRAIN_KEY_PASSWORD") ?: System.getenv("INKBRAIN_KEY_PASSWORD"))
+    def canSign = ksFile && ksPass && ksAlias && ksKeyPass
+
+    signingConfigs {
+        if (canSign) {
+            release {
+                storeFile file(ksFile)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+        }
+    }
     buildTypes {
         release {
+            if (canSign) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

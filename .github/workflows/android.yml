@@ -1,0 +1,120 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to attach the APK to a GitHub Release on tags
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Public values only (repository Variables, not Secrets). Nothing secret goes into the APK.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_API_BASE: ${{ vars.NEXT_PUBLIC_API_BASE || 'https://inkbrain-one.vercel.app' }}
+      NEXT_PUBLIC_OWNER_EMAIL: ${{ vars.NEXT_PUBLIC_OWNER_EMAIL }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required repository variables
+        run: |
+          missing=0
+          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository variable $v is not set. Add it under Settings > Secrets and variables > Actions > Variables (see docs/ANDROID.md)."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Decide build type and version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "type=release" >> "$GITHUB_OUTPUT"
+            echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "apk=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "debuggable=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Signing secrets are not set, building a debug APK instead."
+            echo "type=debug" >> "$GITHUB_OUTPUT"
+            echo "task=assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "apk=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "debuggable=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the static app (CAPACITOR=1)
+        run: CAPACITOR=1 npm run build
+
+      - name: Sync Capacitor
+        env:
+          CAP_DEBUG: ${{ steps.meta.outputs.debuggable }}
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode keystore
+        if: steps.meta.outputs.type == 'release'
+        run: |
+          KS="$RUNNER_TEMP/inkbrain.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          echo "INKBRAIN_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          INKBRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          INKBRAIN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          INKBRAIN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew ${{ steps.meta.outputs.task }} \
+            -PversionName="${{ steps.meta.outputs.version }}" \
+            -PversionCode="${{ github.run_number }}"
+
+      - name: Name the APK
+        id: apk
+        run: |
+          NAME="inkbrain-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.type }}.apk"
+          cp "${{ steps.meta.outputs.apk }}" "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.name }}
