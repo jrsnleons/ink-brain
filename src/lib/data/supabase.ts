@@ -10,18 +10,46 @@ import {
   type NotesStore,
   type NoteType,
   type Page,
+  type BibleTranslation,
+  type Prayer,
+  type PrayerStatus,
+  type PrayerStore,
   type Settings,
   type Tag,
   type TaggedBlock,
+  type VerseRef,
+  type VerseRefInput,
 } from "./types";
+import {
+  cleanCategory,
+  cleanPrayerText,
+  distinctCategories,
+  isOnThisDay,
+  sortNotesNewestFirst,
+  sortPrayers,
+  validateVerseRef,
+} from "./prayerUtil";
 
 const NOTEBOOK_COLS = "id,name,default_paper,default_pattern";
 const NOTE_COLS = "id,notebook_id,type,title,paper,pattern,video_url,created_at,updated_at";
 const PAGE_COLS = "id,note_id,index,strokes,width,height";
 const BLOCK_COLS =
-  'id,note_id,page_id,bbox,text,ink_ref,video_time_s,is_prayer,"order",suggested_tags,created_at,updated_at';
+  'id,note_id,page_id,bbox,text,ink_ref,video_time_s,is_prayer,"order",suggested_tags,suggested_prayer,created_at,updated_at';
 const TAG_COLS = "id,name,color";
 const LINK_COLS = "id,from_block_id,to_note_id,to_block_id";
+const PRAYER_COLS = "id,block_id,text,category,status,answered_at,answer_note,prayed_count,created_at,updated_at";
+const VERSE_COLS = "id,block_id,book,chapter,verse_from,verse_to";
+
+// verse_refs.book is text in the database ('43'); the app uses the number 1..66.
+type VerseRefRow = Omit<VerseRef, "book"> & { book: string | number };
+const toVerseRef = (r: VerseRefRow): VerseRef => ({
+  id: r.id,
+  block_id: r.block_id,
+  book: Number(r.book),
+  chapter: r.chapter,
+  verse_from: r.verse_from,
+  verse_to: r.verse_to,
+});
 
 /** Escape user text for use inside an ILIKE pattern. */
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -31,6 +59,7 @@ const toBlock = (r: BlockRow): Block => ({
   ...r,
   video_time_s: r.video_time_s === null ? null : Number(r.video_time_s),
   suggested_tags: r.suggested_tags ?? [],
+  suggested_prayer: r.suggested_prayer ?? false,
 });
 
 function fail(error: { message: string } | null): asserts error is null {
@@ -38,7 +67,7 @@ function fail(error: { message: string } | null): asserts error is null {
 }
 
 /** Supabase-backed store. Rows are scoped to the signed-in user by RLS. */
-export class SupabaseStore implements NotesStore, KnowledgeStore {
+export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore {
   readonly kind = "supabase" as const;
 
   constructor(private db: SupabaseClient) {}
@@ -152,9 +181,11 @@ export class SupabaseStore implements NotesStore, KnowledgeStore {
   }
 
   async replacePageBlocks(noteId: string, pageId: string, inputs: BlockInput[]): Promise<Block[]> {
-    const { data: found, error: e1 } = await this.db.from("blocks").select("id").eq("page_id", pageId);
+    const { data: found, error: e1 } = await this.db.from("blocks").select("id,is_prayer").eq("page_id", pageId);
     fail(e1);
-    const existing = new Set((found ?? []).map((r: { id: string }) => r.id));
+    const rows = (found ?? []) as { id: string; is_prayer: boolean }[];
+    const existing = new Set(rows.map((r) => r.id));
+    const prayers = new Set(rows.filter((r) => r.is_prayer).map((r) => r.id));
     const keep = new Set(inputs.flatMap((i) => (i.id && existing.has(i.id) ? [i.id] : [])));
     const drop = [...existing].filter((id) => !keep.has(id));
     if (drop.length > 0) {
@@ -167,6 +198,8 @@ export class SupabaseStore implements NotesStore, KnowledgeStore {
       text: i.text,
       order: i.order,
       suggested_tags: i.suggested_tags,
+      // A block that is already a prayer needs no hint.
+      suggested_prayer: (i.suggested_prayer ?? false) && !(i.id && prayers.has(i.id)),
     });
     const out: Block[] = [];
     const updates = inputs.filter((i) => i.id && keep.has(i.id));
@@ -353,5 +386,166 @@ export class SupabaseStore implements NotesStore, KnowledgeStore {
       .single();
     fail(error);
     return { ...DEFAULT_SETTINGS, ...(data as Partial<Settings>) };
+  }
+
+  // -------------------------------------------------------------------------
+  // PrayerStore
+  // -------------------------------------------------------------------------
+
+  async listPrayers(opts?: { status?: PrayerStatus; category?: string }): Promise<Prayer[]> {
+    let q = this.db.from("prayers").select(PRAYER_COLS);
+    if (opts?.status) q = q.eq("status", opts.status);
+    // ilike without wildcards = case-insensitive exact match.
+    if (opts?.category?.trim()) q = q.ilike("category", escapeLike(opts.category.trim()));
+    const { data, error } = await q;
+    fail(error);
+    return sortPrayers((data ?? []) as Prayer[]);
+  }
+
+  async createPrayer(input: { text: string; category?: string | null; block_id?: string | null }): Promise<Prayer> {
+    const text = cleanPrayerText(input.text);
+    const blockId = input.block_id ?? null;
+    const { data, error } = await this.db
+      .from("prayers")
+      .insert({ text, category: cleanCategory(input.category), block_id: blockId })
+      .select(PRAYER_COLS)
+      .single();
+    fail(error);
+    if (blockId) {
+      const r = await this.db.from("blocks").update({ is_prayer: true, suggested_prayer: false }).eq("id", blockId);
+      fail(r.error);
+    }
+    return data as Prayer;
+  }
+
+  private async patchPrayer(id: string, patch: Record<string, unknown>): Promise<Prayer> {
+    const { data, error } = await this.db.from("prayers").update(patch).eq("id", id).select(PRAYER_COLS).single();
+    fail(error);
+    return data as Prayer;
+  }
+
+  async updatePrayer(id: string, patch: Partial<Pick<Prayer, "text" | "category">>): Promise<Prayer> {
+    const row: Record<string, unknown> = {};
+    if (patch.text !== undefined) row.text = cleanPrayerText(patch.text);
+    if (patch.category !== undefined) row.category = cleanCategory(patch.category);
+    return this.patchPrayer(id, row);
+  }
+
+  async markAnswered(id: string, answer_note?: string | null): Promise<Prayer> {
+    return this.patchPrayer(id, {
+      status: "answered",
+      answered_at: new Date().toISOString(),
+      answer_note: answer_note?.trim() || null,
+    });
+  }
+
+  async reopenPrayer(id: string): Promise<Prayer> {
+    // answer_note is kept on purpose.
+    return this.patchPrayer(id, { status: "open", answered_at: null });
+  }
+
+  async incrementPrayed(id: string): Promise<Prayer> {
+    // Read-modify-write: two devices tapping at the same instant can lose one
+    // increment. Acceptable for a personal counter; an RPC would make it atomic.
+    const { data, error } = await this.db.from("prayers").select("prayed_count").eq("id", id).single();
+    fail(error);
+    return this.patchPrayer(id, { prayed_count: ((data as { prayed_count: number }).prayed_count ?? 0) + 1 });
+  }
+
+  async deletePrayer(id: string): Promise<void> {
+    const { data, error } = await this.db.from("prayers").select("block_id").eq("id", id).maybeSingle();
+    fail(error);
+    if (!data) return;
+    const del = await this.db.from("prayers").delete().eq("id", id);
+    fail(del.error);
+    const blockId = (data as { block_id: string | null }).block_id;
+    if (blockId) {
+      const r = await this.db.from("blocks").update({ is_prayer: false }).eq("id", blockId);
+      fail(r.error);
+    }
+  }
+
+  async listPrayerCategories(): Promise<string[]> {
+    const { data, error } = await this.db.from("prayers").select("category").not("category", "is", null).order("created_at");
+    fail(error);
+    return distinctCategories(((data ?? []) as { category: string | null }[]).map((r) => r.category));
+  }
+
+  async dismissPrayerSuggestion(blockId: string): Promise<void> {
+    const { error } = await this.db.from("blocks").update({ suggested_prayer: false }).eq("id", blockId);
+    fail(error);
+  }
+
+  async listVerseRefs(noteId: string): Promise<VerseRef[]> {
+    // blocks!inner filters verse_refs to blocks of this note (one FK between the tables).
+    const { data, error } = await this.db
+      .from("verse_refs")
+      .select(`${VERSE_COLS},blocks!inner(note_id)`)
+      .eq("blocks.note_id", noteId);
+    fail(error);
+    type Row = VerseRefRow & { blocks: { note_id: string } };
+    return ((data ?? []) as unknown as Row[])
+      .sort(
+        (a, b) =>
+          Number(a.book) - Number(b.book) ||
+          a.chapter - b.chapter ||
+          a.verse_from - b.verse_from,
+      )
+      .map(toVerseRef);
+  }
+
+  async setBlockVerseRefs(blockId: string, refs: VerseRefInput[]): Promise<VerseRef[]> {
+    refs.forEach(validateVerseRef);
+    // Not atomic: delete then insert. A failed insert leaves the block with no refs.
+    const d = await this.db.from("verse_refs").delete().eq("block_id", blockId);
+    fail(d.error);
+    if (refs.length === 0) return [];
+    const { data, error } = await this.db
+      .from("verse_refs")
+      .insert(
+        refs.map((r) => ({
+          block_id: blockId,
+          book: String(r.book),
+          chapter: r.chapter,
+          verse_from: r.verse_from,
+          verse_to: r.verse_to,
+        })),
+      )
+      .select(VERSE_COLS);
+    fail(error);
+    return ((data ?? []) as unknown as VerseRefRow[]).map(toVerseRef);
+  }
+
+  async onThisDay(date: Date): Promise<Note[]> {
+    // Month/day must match in the device's local time, which SQL cannot do, so
+    // fetch notes from before this year (paged past PostgREST's row cap) and filter here.
+    const startOfYear = new Date(date.getFullYear(), 0, 1).toISOString();
+    const out: Note[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.db
+        .from("notes")
+        .select(NOTE_COLS)
+        .lt("created_at", startOfYear)
+        .order("created_at", { ascending: false })
+        .range(from, from + 999);
+      fail(error);
+      const rows = (data ?? []) as Note[];
+      out.push(...rows.filter((n) => isOnThisDay(n.created_at, date)));
+      if (rows.length < 1000) break;
+    }
+    return sortNotesNewestFirst(out);
+  }
+
+  async getBibleTranslation(): Promise<BibleTranslation> {
+    const { data, error } = await this.db.from("user_settings").select("bible_translation").maybeSingle();
+    fail(error);
+    return (data as { bible_translation?: BibleTranslation } | null)?.bible_translation ?? "NKJV";
+  }
+
+  async setBibleTranslation(t: BibleTranslation): Promise<void> {
+    // Upsert with only this column: other settings on an existing row are untouched,
+    // and a new row gets the column defaults.
+    const { error } = await this.db.from("user_settings").upsert({ bible_translation: t }, { onConflict: "user_id" });
+    fail(error);
   }
 }

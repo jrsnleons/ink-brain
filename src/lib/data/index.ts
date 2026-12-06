@@ -2,7 +2,7 @@ import { getAuthState } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
 import { LocalStore } from "./local";
 import { SupabaseStore } from "./supabase";
-import type { KnowledgeStore, NotesStore } from "./types";
+import type { KnowledgeStore, NotesStore, PrayerStore } from "./types";
 
 export * from "./types";
 
@@ -28,9 +28,7 @@ export function getKnowledgeStore(): KnowledgeStore {
   return getStore() as NotesStore & KnowledgeStore;
 }
 
-import type { PrayerStore } from "./types";
-
-/** Contract stub: the phase 3 data task implements PrayerStore on both stores and returns the active one. */
+/** The active store as a PrayerStore (prayers, verse refs, On this day, Bible translation). Same instance as getStore(). */
 export function getPrayerStore(): PrayerStore {
-  throw new Error("getPrayerStore not implemented yet");
+  return getStore() as NotesStore & PrayerStore;
 }

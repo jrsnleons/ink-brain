@@ -66,11 +66,15 @@ export type Block = {
   order: number;
   /** Tag names the AI suggested. Never applied until the user accepts one. */
   suggested_tags: string[];
+  /** The AI thinks this block is a prayer request. A hint only; a prayer exists only after the user taps. */
+  suggested_prayer: boolean;
   created_at: string;
   updated_at: string;
 };
 
 export type BlockInput = Pick<Block, "bbox" | "text" | "order" | "suggested_tags"> & {
+  /** Defaults to false when omitted. */
+  suggested_prayer?: boolean;
   /** Keep an existing block's id (and its tags/links) when re-reading a page. */
   id?: string;
 };

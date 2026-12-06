@@ -39,6 +39,8 @@ const OutputSchema = z.object({
       h: z.number(),
       text: z.string(),
       suggested_tags: z.array(z.string()),
+      // A hint only: the UI shows it and the user decides. Never creates a prayer.
+      prayer_request: z.boolean(),
     }),
   ),
 });
@@ -116,6 +118,7 @@ Rules:
 - Transcribe faithfully. Keep the writer's own words and spelling. Fix nothing except obvious letter-shape ambiguity. Mark a truly illegible word as [?].
 - Ignore paper lines, dots and grid marks.
 - For each block, suggest 0 to 3 short lowercase tags describing its topic. Prefer names from the existing tags list when they fit; otherwise propose new ones. An empty list is fine.
+- For each block, set prayer_request to true ONLY when the block is the writer asking God for something, for themselves or for someone else (a petition or intercession), for example "Lord, please heal Mum's back" or "pray for Ana's exam". Set it to false for thanks, praise, reflections, sermon notes, Bible study, to-do lists and everything else. When unsure, false.
 - Coordinates are ABSOLUTE PIXELS in the image you see: x and y are the top-left corner of the block, w and h its width and height. The origin is the top-left of the image. Never normalise to 0-1000 or 0-1.
 - Do not comment on, summarise or answer the content. Output only the structured result.`;
 
@@ -151,7 +154,12 @@ function mapBlocks(parsed: z.infer<typeof OutputSchema>, width: number, height: 
     const y = clamp(Math.round(b.y), 0, height - 1);
     const w = clamp(Math.round(b.w), 1, width - x);
     const h = clamp(Math.round(b.h), 1, height - y);
-    blocks.push({ bbox: { x, y, w, h }, text, suggested_tags: normaliseTags(b.suggested_tags) });
+    blocks.push({
+      bbox: { x, y, w, h },
+      text,
+      suggested_tags: normaliseTags(b.suggested_tags),
+      prayer_request: b.prayer_request === true,
+    });
   }
   return blocks;
 }
