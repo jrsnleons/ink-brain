@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { VerseOfTheDay } from "@/components/bible/VerseOfTheDay";
 import { PageTitle } from "@/components/shell/Placeholder";
-import { PlusIcon, SearchIcon, SettingsIcon } from "@/components/shell/icons";
+import { HomeSearchBox } from "@/components/search/HomeSearchBox";
+import { PlusIcon, SettingsIcon } from "@/components/shell/icons";
 import { useAuth } from "@/lib/auth";
 import {
   getKnowledgeStore,
@@ -154,13 +155,10 @@ export default function Home() {
           <span className="min-h-[19px] text-[13px] text-text-muted">{date}</span>
           <PageTitle>{greeting}</PageTitle>
         </div>
-        <Link
-          href="/search/"
+        <HomeSearchBox
           className="hidden h-11 w-80 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted md:flex"
-        >
-          <SearchIcon size={16} strokeWidth={2} />
-          Search handwriting, verses, videos…
-        </Link>
+          placeholder="Search handwriting, verses, videos…"
+        />
         <Link
           href="/settings/"
           aria-label="Settings"
@@ -170,13 +168,10 @@ export default function Home() {
         </Link>
       </header>
 
-      <Link
-        href="/search/"
+      <HomeSearchBox
         className="flex h-11 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted md:hidden"
-      >
-        <SearchIcon size={16} strokeWidth={2} />
-        Search your notes…
-      </Link>
+        placeholder="Search your notes…"
+      />
 
       {notes !== null && notes.length === 0 && (
       <section
