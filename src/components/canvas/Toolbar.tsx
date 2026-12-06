@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PAPERS, PATTERNS, type PaperId, type PatternId } from "@/lib/paper";
-import { ACCENT_TOKEN, HIGHLIGHTER_SIZES, INK_TOKEN, PEN_SIZES, resolveColor } from "@/lib/ink/render";
+import { ACCENT_TOKEN, HIGHLIGHTER_SIZES, INK_TOKEN, PEN_SIZES, PEN_SIZE_LABELS, resolveColor } from "@/lib/ink/render";
 import type { CanvasTool } from "./InkCanvas";
 
 /** Colour slots keep their meaning when the paper changes (slot 0 is the paper's ink, stored as the token "ink"). */
@@ -20,7 +20,8 @@ export function colorFor(tool: CanvasTool, paper: PaperId, slot: number): string
 }
 
 export function sizeFor(tool: CanvasTool, step: number): number {
-  return tool === "highlighter" ? HIGHLIGHTER_SIZES[step] : PEN_SIZES[step];
+  const list = tool === "highlighter" ? HIGHLIGHTER_SIZES : PEN_SIZES;
+  return list[Math.min(step, list.length - 1)];
 }
 
 export interface ToolbarProps {
@@ -237,23 +238,32 @@ export function Toolbar(p: ToolbarProps) {
               ))}
             </div>
             <div role="group" aria-label="Size" className="flex gap-1">
-              {sizes.map((s, i) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-label={["Small", "Medium", "Large"][i]}
-                  aria-pressed={p.sizeStep === i}
-                  onClick={() => p.onSizeStep(i)}
-                  className={`flex h-11 flex-1 items-center justify-center rounded-xl ${
-                    p.sizeStep === i ? "bg-[#1C1C1C]" : "hover:bg-[#141414]"
-                  }`}
-                >
-                  <span
-                    className="block rounded-full bg-[#EDEDED]"
-                    style={{ width: 8 + i * 6, height: 8 + i * 6 }}
-                  />
-                </button>
-              ))}
+              {sizes.map((s, i) => {
+                const label = colorTool === "highlighter" ? ["Small", "Medium", "Large"][i] : PEN_SIZE_LABELS[i];
+                const pressed = Math.min(p.sizeStep, sizes.length - 1) === i;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={pressed}
+                    onClick={() => p.onSizeStep(i)}
+                    className={`flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl ${
+                      pressed ? "bg-[#1C1C1C]" : "hover:bg-[#141414]"
+                    }`}
+                  >
+                    {colorTool === "highlighter" ? (
+                      <span className="block rounded-full" style={{ width: 8 + i * 6, height: 8 + i * 6, background: resolveColor(currentColor, p.paper) }} />
+                    ) : (
+                      <span
+                        className="block w-7 rounded-full"
+                        style={{ height: Math.max(1, s * 1.6), background: resolveColor(currentColor, p.paper), boxShadow: "0 0 0 0.5px #3A3A3A" }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/shell/Placeholder";
+import { FreeformList } from "@/components/freeform/FreeformList";
 
 export default function Page() {
-  return <Placeholder title="Freeform" phase={4} />;
+  return <FreeformList />;
 }

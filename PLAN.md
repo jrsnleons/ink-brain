@@ -51,7 +51,7 @@ Each phase is a separate PR, reviewed by the orchestrator before merge.
 1. **Setup and writing canvas.** Scaffold Next.js, Tailwind tokens from the design, and the Capacitor Android project. Supabase schema and migrations, plus sign-in. AMOLED shell: side rail on tablet, bottom tabs on phone. A stylus writing canvas using Pointer Events with pressure and palm rejection (`pointerType === 'pen'`). It has pen, highlighter, eraser and undo, the three papers and four patterns, and saves strokes to Supabase.
 2. **Handwriting to text.** Render a page to an image, send it to a server route that calls Haiku, and get back blocks with their position on the page. Add the Ink/Text switch. Tags and links on blocks; AI *suggests* tags, but nothing is added unless the user accepts. Settings: "ask before AI reads journal pages".
 3. **Journal, prayers and Bible.** Long multi-page journal entries and focus mode. The prayer list (still praying / answered, categories, answered timeline) and the "this sounds like a prayer request" suggestion. bolls.life verse cards, verse of the day, and "On this day".
-4. **Watch & write, freeform and search.** The notepad fills the screen. The YouTube video floats in a draggable picture-in-picture window with play/pause, ±10s, a seek bar, size presets, a shrink-to-mini-bar option (audio keeps playing) and close. Each written line stores the video time it was written and shows it as a label in the margin; it does not seek the video. The freeform infinite canvas (dotted) with zoom and minimap. Search across text and saved captions, plus "Ask your notes" over pgvector.
+4. **Watch & write, freeform and search.** The notepad fills the screen. The YouTube video floats in a draggable picture-in-picture window with play/pause, ±10s, a seek bar, size presets, a shrink-to-mini-bar option (audio keeps playing) and close. Each written line stores the video time it was written and shows it as a label in the margin; it does not seek the video. The freeform infinite canvas (dotted) with zoom and minimap. Search across text and saved captions, plus "Ask your notes" (full-text search + Claude; pgvector postponed, see Decisions log).
 5. **Phone, APK and privacy.** Phone layouts; a signed release APK built by a GitHub Action; a fingerprint/PIN app lock and a separate journal lock; export to Obsidian Markdown (with ink images) and "download everything".
 
 **Not now:** grouping sermons into series.
@@ -64,6 +64,8 @@ Each phase is a separate PR, reviewed by the orchestrator before merge.
 - Supabase project: `inkbrain` (region ap-southeast-1). The schema is in `supabase/migrations/`. The client uses the publishable key only.
 - Capacitor 9 needs Node 24 (`.nvmrc`).
 - Fonts are self-hosted through `@fontsource` (no Google Fonts CDN).
+
+- **Phase 4:** "Ask your notes" finds relevant paragraphs with Postgres full-text search plus trigram matching, then Claude Sonnet 5.5 answers from those paragraphs only and cites them. pgvector embeddings are postponed, because they would need a separate embeddings provider and key; the `embeddings` table stays for later. Pages can be moved, zoomed and rotated for a comfortable writing angle. This is display only and never changes stroke data. The app is single-user: one password, which signs in to one Supabase account (`me@inkbrain.app`), with sign-ups turned off.
 
 ## Working rules
 - Small PRs, one per phase or sub-feature, each with screenshots.

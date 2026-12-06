@@ -186,3 +186,26 @@ export interface PrayerStore {
   getBibleTranslation(): Promise<BibleTranslation>;
   setBibleTranslation(t: BibleTranslation): Promise<void>;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: search and "Ask your notes"
+// ---------------------------------------------------------------------------
+
+export type SearchHit = {
+  kind: "block" | "note";
+  note_id: string;
+  note_title: string;
+  note_type: NoteType;
+  block_id: string | null;
+  /** Matching text with the matched terms wrapped in [[ and ]] for highlighting. */
+  snippet: string;
+  /** Watch & write: video time of the block, when known. */
+  video_time_s: number | null;
+  updated_at: string;
+  rank: number;
+};
+
+export interface SearchStore {
+  /** Full-text search over block text and note titles (and video URLs for video notes). Empty query → []. */
+  search(query: string, opts?: { limit?: number; type?: NoteType }): Promise<SearchHit[]>;
+}

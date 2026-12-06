@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
 import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
 import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
 import { simplifyPoints } from "@/lib/ink/simplify";
+import type { Viewport } from "@/lib/ink/types";
+import { ViewportCanvas } from "./ViewportCanvas";
 
 export type CanvasTool = "pen" | "highlighter" | "eraser";
 
@@ -20,6 +22,22 @@ export interface InkCanvasProps {
   size?: number;
   /** Palm rejection: when true, finger touches never draw (they scroll instead). */
   penOnly: boolean;
+  /** Extra fields stamped on each new stroke when it starts (e.g. watch & write video time). */
+  strokeMeta?: () => Partial<Pick<Stroke, "video_time_s">>;
+  /**
+   * Pass a viewport (or null for the default fit-width view) to get the movable view: two fingers pan, pinch
+   * and twist; one finger pans when Pen only is on; wheel, Ctrl+wheel and keys + - 0 [ ] work too. The canvas
+   * then fills its parent (give it a height). Without this prop the page keeps its normal scrolling layout.
+   */
+  viewport?: Viewport | null;
+  onViewportChange?(v: Viewport): void;
+  /** Allow twist-to-rotate and the rotate keys (default true). */
+  allowRotate?: boolean;
+  /** Zoom limits relative to fit-width (default 0.5 to 4). */
+  minScale?: number;
+  maxScale?: number;
+  /** Ignore finger gestures. */
+  locked?: boolean;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
@@ -35,6 +53,7 @@ interface Active {
   changed: boolean;
   lastX: number;
   lastY: number;
+  meta: Partial<Pick<Stroke, "video_time_s">>;
 }
 
 interface Pan {
@@ -56,7 +75,37 @@ function findScroller(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/** One page of ink. With the `viewport` prop it is a movable view; without it, a plain scrolling page. */
 export function InkCanvas(props: InkCanvasProps) {
+  if (props.viewport !== undefined) return <ViewInkCanvas {...props} />;
+  return <ScrollInkCanvas {...props} />;
+}
+
+function ViewInkCanvas(props: InkCanvasProps) {
+  const pages = useMemo(() => [props.strokes], [props.strokes]);
+  return (
+    <ViewportCanvas
+      mode="pages"
+      pages={pages}
+      onChange={(_, s) => props.onChange(s)}
+      paper={props.paper}
+      pattern={props.pattern}
+      tool={props.tool}
+      color={props.color}
+      size={props.size}
+      penOnly={props.penOnly}
+      strokeMeta={props.strokeMeta}
+      viewport={props.viewport}
+      onViewportChange={props.onViewportChange}
+      allowRotate={props.allowRotate ?? true}
+      minScale={props.minScale}
+      maxScale={props.maxScale}
+      locked={props.locked}
+    />
+  );
+}
+
+function ScrollInkCanvas(props: InkCanvasProps) {
   const { paper, pattern, strokes } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -236,6 +285,7 @@ export function InkCanvas(props: InkCanvasProps) {
       changed: false,
       lastX: x,
       lastY: y,
+      meta: mode === "eraser" ? {} : (p.strokeMeta?.() ?? {}),
     };
     if (mode === "eraser") eraseTo(activeRef.current, x, y);
     schedule();
@@ -311,6 +361,7 @@ export function InkCanvas(props: InkCanvasProps) {
         color: strokeColor(a.mode, p),
         size: strokeSize(a.mode, p),
         points: simplifyPoints(a.points, 0.5),
+        ...a.meta,
       };
       const ctx = prepare(inkRef.current);
       if (ctx) drawStroke(ctx, stroke, { paper: p.paper });

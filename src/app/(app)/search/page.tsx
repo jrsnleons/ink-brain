@@ -1,5 +1,12 @@
-import { Placeholder } from "@/components/shell/Placeholder";
+"use client";
+
+import { Suspense } from "react";
+import { SearchView } from "@/components/search/SearchView";
 
 export default function Page() {
-  return <Placeholder title="Search" phase={4} />;
+  return (
+    <Suspense fallback={null}>
+      <SearchView />
+    </Suspense>
+  );
 }
