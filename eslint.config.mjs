@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Capacitor copies the built web app (minified) into the Android project.
     "android/**",
+    ".claude/**",
   ]),
 ]);
 
