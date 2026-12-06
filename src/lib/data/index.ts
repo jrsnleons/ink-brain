@@ -27,3 +27,10 @@ export function getStore(): NotesStore {
 export function getKnowledgeStore(): KnowledgeStore {
   return getStore() as NotesStore & KnowledgeStore;
 }
+
+import type { PrayerStore } from "./types";
+
+/** Contract stub: the phase 3 data task implements PrayerStore on both stores and returns the active one. */
+export function getPrayerStore(): PrayerStore {
+  throw new Error("getPrayerStore not implemented yet");
+}

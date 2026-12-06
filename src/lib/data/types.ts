@@ -120,3 +120,65 @@ export interface KnowledgeStore {
   getSettings(): Promise<Settings>;
   updateSettings(patch: Partial<Settings>): Promise<Settings>;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3: prayers, verse references, "On this day"
+// ---------------------------------------------------------------------------
+
+export type BibleTranslation = "KJV" | "NKJV" | "NIV" | "ESV" | "NLT";
+
+export type PrayerStatus = "open" | "answered";
+
+export type Prayer = {
+  id: string;
+  block_id: string | null;
+  text: string;
+  category: string | null;
+  status: PrayerStatus;
+  answered_at: string | null;
+  answer_note: string | null;
+  prayed_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Verse reference attached to a block. book = 1..66 (Genesis = 1, Revelation = 66). */
+export type VerseRef = {
+  id: string;
+  block_id: string;
+  book: number;
+  chapter: number;
+  verse_from: number;
+  verse_to: number;
+};
+
+export type VerseRefInput = Omit<VerseRef, "id" | "block_id">;
+
+export type PhaseThreeSettings = {
+  bible_translation: BibleTranslation; // default "NKJV"
+};
+
+/** Prayers, verse refs and "On this day". Implemented by LocalStore and SupabaseStore. */
+export interface PrayerStore {
+  listPrayers(opts?: { status?: PrayerStatus; category?: string }): Promise<Prayer[]>;
+  /** Creating from a block also sets that block's is_prayer = true and clears its prayer suggestion. */
+  createPrayer(input: { text: string; category?: string | null; block_id?: string | null }): Promise<Prayer>;
+  updatePrayer(id: string, patch: Partial<Pick<Prayer, "text" | "category">>): Promise<Prayer>;
+  markAnswered(id: string, answer_note?: string | null): Promise<Prayer>;
+  reopenPrayer(id: string): Promise<Prayer>;
+  incrementPrayed(id: string): Promise<Prayer>;
+  /** Deleting also sets the linked block's is_prayer = false. */
+  deletePrayer(id: string): Promise<void>;
+  listPrayerCategories(): Promise<string[]>;
+  /** The user dismissed the AI's "sounds like a prayer request" hint for this block. */
+  dismissPrayerSuggestion(blockId: string): Promise<void>;
+
+  listVerseRefs(noteId: string): Promise<VerseRef[]>;
+  setBlockVerseRefs(blockId: string, refs: VerseRefInput[]): Promise<VerseRef[]>;
+
+  /** Notes created on this month/day in earlier years, newest first. */
+  onThisDay(date: Date): Promise<Note[]>;
+
+  getBibleTranslation(): Promise<BibleTranslation>;
+  setBibleTranslation(t: BibleTranslation): Promise<void>;
+}

@@ -15,7 +15,13 @@ export type ReadPageRequest = {
   existingTags: string[];
 };
 
-export type ReadBlock = { bbox: BBox; text: string; suggested_tags: string[] };
+export type ReadBlock = {
+  bbox: BBox;
+  text: string;
+  suggested_tags: string[];
+  /** Phase 3: true when the block reads like a prayer request. A hint only; never applied automatically. */
+  prayer_request?: boolean;
+};
 
 export type ReadPageResponse = { blocks: ReadBlock[]; model: string };
 
