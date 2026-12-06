@@ -82,3 +82,4 @@ export const TagIcon = (p: P) =>
     p.strokeWidth,
   );
 export const CheckSmallIcon = (p: P) => icon(<path d="M20 6 9 17l-5-5" />, p.size ?? 14, p.strokeWidth ?? 2.4);
+export const FocusIcon = (p: P) => icon(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />, p.size, p.strokeWidth);

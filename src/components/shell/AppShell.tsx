@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BottomTabs } from "./BottomTabs";
+import { FocusProvider, useFocusMode } from "./FocusMode";
 import { Rail } from "./Rail";
 
 /** The note editor owns the whole main area (no padding, no outer scroll) and hides the phone tab bar. */
@@ -10,12 +11,14 @@ function isNoteRoute(pathname: string) {
   return pathname === "/note" || pathname.startsWith("/note/");
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const immersive = isNoteRoute(pathname);
+  const { focus } = useFocusMode();
+  const hideRail = immersive && focus;
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-bg text-text">
-      <Rail />
+      {!hideRail && <Rail />}
       <main
         id="main"
         className={
@@ -28,5 +31,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       {!immersive && <BottomTabs />}
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <FocusProvider>
+      <Shell>{children}</Shell>
+    </FocusProvider>
   );
 }

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { signOut, useAuth } from "@/lib/auth";
-import { DEFAULT_SETTINGS, getKnowledgeStore, type Settings } from "@/lib/data";
+import { TRANSLATIONS } from "@/lib/bible/types";
+import { DEFAULT_SETTINGS, getKnowledgeStore, getPrayerStore, type BibleTranslation, type Settings } from "@/lib/data";
 
 function Switch(props: { label: string; hint: string; checked: boolean; disabled?: boolean; onChange(v: boolean): void }) {
   return (
@@ -105,6 +106,89 @@ function AiSection({ signedIn }: { signedIn: boolean }) {
   );
 }
 
+function BibleSection() {
+  const [translation, setTranslation] = useState<BibleTranslation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPrayerStore()
+      .getBibleTranslation()
+      .then((t) => {
+        if (!cancelled) setTranslation(t);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setTranslation("NKJV");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function pick(t: BibleTranslation) {
+    const prev = translation;
+    setTranslation(t);
+    setError(null);
+    getPrayerStore()
+      .setBibleTranslation(t)
+      .catch((err) => {
+        console.error(err);
+        setTranslation(prev);
+        setError("Could not save that setting");
+      });
+  }
+
+  const current = TRANSLATIONS.find((t) => t.id === translation);
+  return (
+    <section
+      aria-labelledby="bible-title"
+      className="flex flex-col gap-2 rounded-2xl border border-border-soft bg-surface px-[18px] py-4"
+    >
+      <h2 id="bible-title" className="m-0 mb-1.5 font-serif text-lg font-semibold">
+        Bible
+      </h2>
+      <div
+        role="radiogroup"
+        aria-label="Bible translation"
+        className="flex gap-1 rounded-xl border border-border-soft bg-black p-1"
+      >
+        {TRANSLATIONS.map((t) => {
+          const on = t.id === translation;
+          return (
+            <label
+              key={t.id}
+              className={`flex h-11 flex-1 cursor-pointer items-center justify-center rounded-lg text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+                on ? "bg-[#1F1F1F] text-white" : "text-text-muted hover:text-white"
+              }`}
+            >
+              <input
+                type="radio"
+                name="bible-translation"
+                value={t.id}
+                checked={on}
+                disabled={translation === null}
+                onChange={() => pick(t.id)}
+                className="sr-only"
+              />
+              {t.id}
+            </label>
+          );
+        })}
+      </div>
+      <p className="m-0 text-xs leading-[17px] text-text-muted" aria-live="polite">
+        {current ? `${current.label}. ` : ""}Verse cards and the verse of the day use this translation.
+      </p>
+      <p className="m-0 text-xs leading-[17px] text-text-muted">Bible text from bolls.life</p>
+      {error && (
+        <p role="alert" className="m-0 pt-1 text-[13px] text-[#FF9B93]">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { status, user } = useAuth();
   const router = useRouter();
@@ -151,6 +235,7 @@ export default function SettingsPage() {
         )}
       </section>
       <AiSection signedIn={status === "signed-in"} />
+      <BibleSection />
       </div>
       <p className="text-sm text-text-muted">More settings arrive with the features they control.</p>
     </div>
