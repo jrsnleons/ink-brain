@@ -65,6 +65,8 @@ Each phase is a separate PR, reviewed by the orchestrator before merge.
 - Capacitor 9 needs Node 24 (`.nvmrc`).
 - Fonts are self-hosted through `@fontsource` (no Google Fonts CDN).
 
+- **Phase 4:** "Ask your notes" finds relevant paragraphs with Postgres full-text search plus trigram matching, then Claude Sonnet 5.5 answers from those paragraphs only and cites them. pgvector embeddings are postponed, because they would need a separate embeddings provider and key; the `embeddings` table stays for later. Pages can be moved, zoomed and rotated for a comfortable writing angle. This is display only and never changes stroke data. The app is single-user: one password, which signs in to one Supabase account (`me@inkbrain.app`), with sign-ups turned off.
+
 ## Working rules
 - Small PRs, one per phase or sub-feature, each with screenshots.
 - Keep this file and `CLAUDE.md` up to date when decisions change.
