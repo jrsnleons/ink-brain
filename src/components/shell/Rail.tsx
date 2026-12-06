@@ -32,13 +32,8 @@ const NAV: NavItem[] = [
   { href: "/tags/", label: "Tags", icon: <TagsIcon /> },
 ];
 
-// Static sample until notebooks come from the data layer (phase 2+).
-const NOTEBOOKS: { name: string; count: number; href: string; paper: PaperId }[] = [
-  { name: "Prayer journal", count: 48, href: "/journal/", paper: "sepia" },
-  { name: "Sermon notes", count: 12, href: "/freeform/", paper: "white" },
-  { name: "Web excerpts", count: 31, href: "/search/", paper: "black" },
-  { name: "Quick notes", count: 87, href: "/", paper: "white" },
-];
+// Notebooks come from the data layer in a later phase; empty until then.
+const NOTEBOOKS: { name: string; count: number; href: string; paper: PaperId }[] = [];
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -78,13 +73,13 @@ export function Rail() {
 
       <Link
         href="/new/"
-        className="flex h-11 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-semibold text-on-accent"
+        className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-semibold text-on-accent"
       >
         <PlusIcon size={16} />
         New note
       </Link>
 
-      <div className="flex flex-col gap-0.5">
+      <div className="flex shrink-0 flex-col gap-0.5">
         {NAV.map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
@@ -94,6 +89,9 @@ export function Rail() {
         <span className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">
           Notebooks
         </span>
+        {NOTEBOOKS.length === 0 && (
+          <span className="px-3 py-2 text-[13px] text-text-muted">No notebooks yet</span>
+        )}
         {NOTEBOOKS.map((b) => (
           <Link
             key={b.name}
