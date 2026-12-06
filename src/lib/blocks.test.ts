@@ -13,6 +13,7 @@ const block = (id: string, bbox: Block["bbox"]): Block => ({
   is_prayer: false,
   order: 0,
   suggested_tags: [],
+  suggested_prayer: false,
   created_at: "",
   updated_at: "",
 });
