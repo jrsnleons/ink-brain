@@ -11,10 +11,13 @@ import type { Block } from "@/lib/data";
 export function AreasOverlay(props: {
   blocks: Block[];
   paper: PaperId;
+  /** Page height in page units (default PAGE_HEIGHT; a long journal page is taller). */
+  height?: number;
   selectedId: string | null;
   onOpen(id: string): void;
 }) {
   const accent = PAPERS[props.paper].accent;
+  const pageH = props.height ?? PAGE_HEIGHT;
   return (
     <div className="pointer-events-none absolute inset-0" data-testid="areas-overlay">
       {props.blocks.map((b, i) => {
@@ -30,9 +33,9 @@ export function AreasOverlay(props: {
             className="pointer-events-auto absolute min-h-11 min-w-11 rounded-lg border-[1.5px] border-dashed"
             style={{
               left: `${(b.bbox.x / PAGE_WIDTH) * 100}%`,
-              top: `${(b.bbox.y / PAGE_HEIGHT) * 100}%`,
+              top: `${(b.bbox.y / pageH) * 100}%`,
               width: `${(b.bbox.w / PAGE_WIDTH) * 100}%`,
-              height: `${(b.bbox.h / PAGE_HEIGHT) * 100}%`,
+              height: `${(b.bbox.h / pageH) * 100}%`,
               borderColor: accent,
               background: sel ? `${accent}26` : `${accent}0D`,
               opacity: sel ? 1 : 0.7,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
+import { PAPERS, effectivePattern, type PaperId, type PatternId } from "@/lib/paper";
 import { drawStrokeCached, strokesBounds } from "@/lib/ink/cache";
 import type { Stroke } from "@/lib/ink/types";
 
@@ -32,7 +32,21 @@ export function CanvasThumb({
     const p = PAPERS[paper];
     ctx.fillStyle = p.page;
     ctx.fillRect(0, 0, THUMB_W, THUMB_H);
-    if (pattern !== "blank") {
+    const kind = effectivePattern(pattern);
+    if (kind === "grid") {
+      ctx.strokeStyle = p.rule;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 10; x < THUMB_W; x += 14) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, THUMB_H);
+      }
+      for (let y = 10; y < THUMB_H; y += 14) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(THUMB_W, y);
+      }
+      ctx.stroke();
+    } else if (kind === "dotted") {
       ctx.fillStyle = p.ink;
       ctx.globalAlpha = 0.22;
       ctx.beginPath();

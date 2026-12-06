@@ -1,34 +1,26 @@
-import { PAPERS, type PaperId, type PatternId } from "../paper";
+import { PAPERS, effectivePattern, type PaperId, type PatternId } from "../paper";
 
-export const RULE_SPACING = 40;
-export const TOP_MARGIN = 120;
-export const MARGIN_LINE_X = 110;
 export const DOT_SPACING = 32;
 export const DOT_RADIUS = 1.6;
 export const GRID_SPACING = 32;
 
-/** Y positions of the horizontal rules on a lined page. */
-export function ruleYs(height: number): number[] {
-  const out: number[] = [];
-  for (let y = TOP_MARGIN; y < height; y += RULE_SPACING) out.push(y);
-  return out;
-}
-
-/** Dot centres on a dotted page. */
-export function dotPoints(width: number, height: number): Array<[number, number]> {
+/** Dot centres on a dotted page. `y0`..`y1` limits the rows (used to paint only the visible part of a tall page). */
+export function dotPoints(width: number, height: number, y0 = 0, y1 = height): Array<[number, number]> {
   const out: Array<[number, number]> = [];
-  for (let y = DOT_SPACING; y < height; y += DOT_SPACING) {
+  const first = Math.max(DOT_SPACING, Math.ceil(y0 / DOT_SPACING) * DOT_SPACING);
+  for (let y = first; y < height && y <= y1; y += DOT_SPACING) {
     for (let x = DOT_SPACING; x < width; x += DOT_SPACING) out.push([x, y]);
   }
   return out;
 }
 
-/** Positions of vertical and horizontal grid lines. */
-export function gridLines(width: number, height: number): { xs: number[]; ys: number[] } {
+/** Positions of vertical and horizontal grid lines. `y0`..`y1` limits the horizontal lines. */
+export function gridLines(width: number, height: number, y0 = 0, y1 = height): { xs: number[]; ys: number[] } {
   const xs: number[] = [];
   const ys: number[] = [];
   for (let x = GRID_SPACING; x < width; x += GRID_SPACING) xs.push(x);
-  for (let y = GRID_SPACING; y < height; y += GRID_SPACING) ys.push(y);
+  const first = Math.max(GRID_SPACING, Math.ceil(y0 / GRID_SPACING) * GRID_SPACING);
+  for (let y = first; y < height && y <= y1; y += GRID_SPACING) ys.push(y);
   return { xs, ys };
 }
 
@@ -39,45 +31,36 @@ export function drawBackground(
   pattern: PatternId,
   width: number,
   height: number,
+  /** Only paint pattern rows between these page y values (a tall page is mostly off screen). */
+  visible?: { y0: number; y1: number },
 ): void {
   const paper = PAPERS[paperId];
   ctx.save();
   ctx.fillStyle = paper.page;
   ctx.fillRect(0, 0, width, height);
+  const y0 = visible ? visible.y0 - 4 : 0;
+  const y1 = visible ? visible.y1 + 4 : height;
 
-  if (pattern === "lined") {
-    ctx.strokeStyle = paper.rule;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (const y of ruleYs(height)) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 0.1;
-    ctx.strokeStyle = paper.accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(MARGIN_LINE_X, 0);
-    ctx.lineTo(MARGIN_LINE_X, height);
-    ctx.stroke();
-  } else if (pattern === "dotted") {
+  const kind = effectivePattern(pattern);
+  if (kind === "dotted") {
     ctx.fillStyle = paper.ink;
     ctx.globalAlpha = 0.28;
     ctx.beginPath();
-    for (const [x, y] of dotPoints(width, height)) {
+    for (const [x, y] of dotPoints(width, height, y0, y1)) {
       ctx.moveTo(x + DOT_RADIUS, y);
       ctx.arc(x, y, DOT_RADIUS, 0, Math.PI * 2);
     }
     ctx.fill();
-  } else if (pattern === "grid") {
-    const { xs, ys } = gridLines(width, height);
+  } else if (kind === "grid") {
+    const { xs, ys } = gridLines(width, height, y0, y1);
     ctx.strokeStyle = paper.rule;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
+    const top = Math.max(0, y0);
+    const bottom = Math.min(height, y1);
     for (const x of xs) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
     }
     for (const y of ys) {
       ctx.moveTo(0, y);

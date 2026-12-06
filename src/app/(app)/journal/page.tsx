@@ -10,7 +10,7 @@ import { getKnowledgeStore, getStore, type Note } from "@/lib/data";
 import { createJournalNote } from "@/lib/journalNote";
 import { PAPERS } from "@/lib/paper";
 
-type Entry = { note: Note; excerpt: string; pages: number };
+type Entry = { note: Note; excerpt: string; length: string };
 
 function dateLabel(iso: string): { day: string; month: string; weekday: string } {
   const d = new Date(iso);
@@ -19,6 +19,13 @@ function dateLabel(iso: string): { day: string; month: string; weekday: string }
     month: d.toLocaleDateString("en-US", { month: "short" }),
     weekday: d.toLocaleDateString("en-US", { weekday: "long" }),
   };
+}
+
+/** "Long entry · ~120 words", or "Written · not converted yet" when there is no text to count. */
+function lengthLabel(texts: string[], hasInk: boolean): string {
+  const words = texts.reduce((n, t) => n + (t.trim() ? t.trim().split(/\s+/).length : 0), 0);
+  if (words > 0) return `Long entry · ~${words} ${words === 1 ? "word" : "words"}`;
+  return hasInk ? "Written · not converted yet" : "Nothing written yet";
 }
 
 export default function JournalPage() {
@@ -42,7 +49,7 @@ export default function JournalPage() {
           notes.map(async (note): Promise<Entry> => {
             const [blocks, pages] = await Promise.all([k.listBlocks(note.id).catch(() => []), store.listPages(note.id).catch(() => [])]);
             const first = blocks.find((b) => b.text.trim());
-            return { note, excerpt: first?.text.trim() ?? "", pages: Math.max(1, pages.length) };
+            return { note, excerpt: first?.text.trim() ?? "", length: lengthLabel(blocks.map((b) => b.text), pages.some((p) => (p.strokes?.length ?? 0) > 0)) };
           }),
         );
         if (!cancelled) setEntries(list);
@@ -104,7 +111,7 @@ export default function JournalPage() {
         <section className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-[18px] border border-border-soft bg-surface px-6 py-10 text-center">
           <h2 className="m-0 font-serif text-[19px] font-semibold">No journal entries yet</h2>
           <p className="m-0 max-w-sm text-sm text-text-muted">
-            Start a page with “Dear God,” and keep writing. New pages are added as you reach the bottom.
+            Start with “Dear God,” and keep writing. The page grows as you reach the bottom, like one long scroll of paper.
           </p>
           <button
             type="button"
@@ -118,7 +125,7 @@ export default function JournalPage() {
         </section>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Journal entries">
-          {entries.map(({ note, excerpt, pages }) => {
+          {entries.map(({ note, excerpt, length }) => {
             const d = dateLabel(note.created_at);
             const paper = PAPERS[note.paper];
             return (
@@ -145,9 +152,7 @@ export default function JournalPage() {
                   </span>
                   <span className="flex shrink-0 flex-col items-end justify-center gap-0.5 text-xs text-text-muted">
                     <span className="hidden sm:inline">{d.weekday}</span>
-                    <span>
-                      {pages} {pages === 1 ? "page" : "pages"}
-                    </span>
+                    <span>{length}</span>
                   </span>
                 </Link>
               </li>

@@ -47,6 +47,8 @@ export interface TextViewProps {
   /** Number of pages and whether each has ink. */
   pageInk: boolean[];
   pageIds: Array<string | undefined>;
+  /** A long journal entry: one tall sheet with every paragraph in order, no page numbers. */
+  long?: boolean;
   blocks: Block[];
   blockTags: Record<string, string[]>;
   tags: Tag[];
@@ -87,7 +89,7 @@ export function TextView(p: TextViewProps) {
             key={i}
             data-testid={`text-page-${i}`}
             data-page-index={i}
-            aria-label={`Page ${i + 1} text`}
+            aria-label={p.long ? "Journal entry text" : `Page ${i + 1} text`}
             className="rounded-2xl px-4 pb-5 pt-5 sm:px-8"
             style={cardStyle}
           >
@@ -95,7 +97,7 @@ export function TextView(p: TextViewProps) {
               {list.length === 0 && (
                 <div className="flex flex-col items-start gap-3 py-6 sm:pl-8">
                   <p className="m-0 font-serif text-[19px] italic" style={{ color: paper.ink, opacity: 0.75 }}>
-                    {hasInk ? "Not converted yet" : "Nothing written on this page yet"}
+                    {hasInk ? "Not converted yet" : p.long ? "Nothing written yet" : "Nothing written on this page yet"}
                   </p>
                   {hasInk && (
                     <button
@@ -117,7 +119,7 @@ export function TextView(p: TextViewProps) {
                 const have = new Set(real.map((t) => t.name.toLowerCase()));
                 const suggested = b.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
                 const linkCount = p.links.filter((l) => l.from_block_id === b.id).length;
-                const ref = `${i + 1}.${n + 1}`;
+                const ref = p.long ? `${n + 1}` : `${i + 1}.${n + 1}`;
                 return (
                   <div key={b.id} data-testid="text-block" data-block-id={b.id} className="flex items-start gap-2">
                     <span
@@ -210,12 +212,12 @@ export function TextView(p: TextViewProps) {
                   </div>
                 );
               })}
-              {list.length > 0 && (
+              {list.length > 0 && !p.long && (
                 <span className="flex items-center justify-end gap-1.5 pt-2 text-xs" style={{ opacity: 0.6 }}>
                   Page {i + 1} of {p.pageInk.length}
                 </span>
               )}
-              {list.length === 0 && p.pageInk.length > 1 && (
+              {list.length === 0 && p.pageInk.length > 1 && !p.long && (
                 <span className="self-end pt-2 text-xs" style={{ opacity: 0.6 }}>
                   Page {i + 1} of {p.pageInk.length}
                 </span>
