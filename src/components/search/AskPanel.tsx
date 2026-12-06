@@ -98,8 +98,18 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
       </form>
 
       <div aria-live="polite" className="flex flex-col gap-3">
+        {state.s === "loading" && (
+          <div data-testid="ask-waiting" className="m-fade-in flex flex-col gap-2" role="status">
+            <span className="m-pulse-soft flex items-center gap-2 text-sm text-accent">
+              <SparkIcon />
+              Reading your notes…
+            </span>
+            <span className="m-skeleton h-3 w-full rounded bg-[#141414]" aria-hidden="true" />
+            <span className="m-skeleton h-3 w-4/5 rounded bg-[#141414]" aria-hidden="true" />
+          </div>
+        )}
         {state.s === "done" && (
-          <>
+          <div className="m-rise-in flex flex-col gap-3">
             <p className="m-0 text-sm font-semibold">{state.question}</p>
             <p className="m-0 whitespace-pre-wrap text-sm leading-[22px]" data-testid="ask-answer">
               {state.res.answer}
@@ -126,10 +136,10 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
                 ))}
               </ol>
             )}
-          </>
+          </div>
         )}
         {state.s === "error" && (
-          <div role="alert" className="flex flex-col gap-2 text-sm" data-testid="ask-error">
+          <div role="alert" className="m-rise-in flex flex-col gap-2 text-sm" data-testid="ask-error">
             <p className="m-0">{state.message}</p>
             {state.code === "unauthorized" && (
               <Link

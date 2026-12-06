@@ -8,6 +8,7 @@ import { PageTitle } from "@/components/shell/Placeholder";
 import { SearchIcon, TagsIcon } from "@/components/shell/icons";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useAuth } from "@/lib/auth";
+import { staggerProps } from "@/lib/motion";
 import { normalizeTagName, tagColor } from "@/lib/blocks";
 import { getKnowledgeStore, type NoteType, type Tag, type TaggedBlock } from "@/lib/data";
 
@@ -181,11 +182,11 @@ export default function TagsPage() {
               />
             </label>
             <ul aria-label="Tags" className="m-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto p-0 pb-6" data-testid="tag-list">
-              {shown.map((t) => {
+              {shown.map((t, i) => {
                 const on = t.id === effectiveId;
                 const c = tagColor(t);
                 return (
-                  <li key={t.id}>
+                  <li key={t.id} {...staggerProps(i)}>
                     <button
                       type="button"
                       aria-pressed={on}
@@ -194,7 +195,7 @@ export default function TagsPage() {
                         setRenaming(null);
                         setRenameError(null);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] border px-2.5 text-left"
+                      className="m-chip flex min-h-11 w-full items-center gap-2.5 rounded-[10px] border px-2.5 text-left"
                       style={{ background: on ? `${c}1F` : "transparent", borderColor: on ? `${c}66` : "transparent" }}
                     >
                       <span className="size-2.5 shrink-0 rounded-full" style={{ background: c }} />
@@ -303,8 +304,8 @@ export default function TagsPage() {
                 </p>
               )}
 
-              {groups.map((g) => (
-                <div key={g.noteId} className="flex flex-col gap-2" data-testid="tag-note-group">
+              {groups.map((g, gi) => (
+                <div key={g.noteId} className={`flex flex-col gap-2 ${staggerProps(gi).className ?? ""}`} style={staggerProps(gi).style} data-testid="tag-note-group">
                   <div className="flex items-baseline gap-2 text-xs text-text-muted">
                     <Link href={noteHref(g.noteId)} className="flex min-h-11 items-center text-sm font-semibold text-text hover:underline">
                       {g.title || "Untitled"}

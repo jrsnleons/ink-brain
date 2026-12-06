@@ -83,9 +83,9 @@ export function VerseCard({ reference, translation, paper, compact = false, bare
 
       {state.status === "loading" ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Loading verse">
-          <span className="h-3.5 w-full animate-pulse rounded" style={{ background: c.border }} />
-          <span className="h-3.5 w-11/12 animate-pulse rounded" style={{ background: c.border }} />
-          <span className="h-3.5 w-2/3 animate-pulse rounded" style={{ background: c.border }} />
+          <span className="m-skeleton h-3.5 w-full rounded" style={{ backgroundColor: c.border }} />
+          <span className="m-skeleton h-3.5 w-11/12 rounded" style={{ backgroundColor: c.border }} />
+          <span className="m-skeleton h-3.5 w-2/3 rounded" style={{ backgroundColor: c.border }} />
         </div>
       ) : null}
 
@@ -106,7 +106,7 @@ export function VerseCard({ reference, translation, paper, compact = false, bare
       ) : null}
 
       {state.status === "ready" ? (
-        <p className="font-serif" style={{ fontSize: compact ? 15 : 17, lineHeight: compact ? "22px" : "26px" }}>
+        <p className="m-fade-in font-serif" style={{ fontSize: compact ? 15 : 17, lineHeight: compact ? "22px" : "26px" }}>
           {state.passage.verses.map((v, i) => (
             <span key={v.verse}>
               {i > 0 ? " " : ""}

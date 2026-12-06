@@ -3,21 +3,23 @@
 import { HwInput, HwTextarea } from "@/components/handwriting/HandwritingField";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
+import { useExit } from "@/lib/motion";
 
-function Modal({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+function Modal({ title, onClose, closing, children }: { title: string; onClose(): void; closing: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useFocusTrap(ref, true, onClose);
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-black/70" aria-hidden="true" onClick={onClose} />
+      <div className="m-backdrop absolute inset-0 bg-black/70" aria-hidden="true" data-closing={closing ? "" : undefined} onClick={onClose} />
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-2xl border border-[#262626] bg-[#0A0A0A] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_16px_50px_rgba(0,0,0,0.9)] sm:rounded-2xl sm:pb-5"
+        data-closing={closing ? "" : undefined}
+        className="m-modal relative flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-2xl border border-[#262626] bg-[#0A0A0A] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_16px_50px_rgba(0,0,0,0.9)] sm:rounded-2xl sm:pb-5"
       >
         <h2 id={titleId} className="m-0 font-serif text-lg font-semibold">
           {title}
@@ -51,8 +53,8 @@ function Actions({ onCancel, confirm, disabled }: { onCancel(): void; confirm: s
 /** "Mark answered" with an optional note about how God answered. */
 export function AnsweredDialog({
   prayerText,
-  onSave,
-  onClose,
+  onSave: save,
+  onClose: close,
 }: {
   prayerText: string;
   onSave(note: string | null): void;
@@ -60,8 +62,11 @@ export function AnsweredDialog({
 }) {
   const [note, setNote] = useState("");
   const id = useId();
+  const { closing, exit } = useExit();
+  const onClose = () => exit(close);
+  const onSave = (n: string | null) => exit(() => save(n));
   return (
-    <Modal title="Mark as answered" onClose={onClose}>
+    <Modal title="Mark as answered" onClose={onClose} closing={closing}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -94,8 +99,8 @@ export function PrayerEditDialog({
   mode,
   initial,
   categories,
-  onSave,
-  onClose,
+  onSave: save,
+  onClose: close,
 }: {
   mode: "add" | "edit";
   initial?: { text: string; category: string | null };
@@ -108,8 +113,11 @@ export function PrayerEditDialog({
   const textId = useId();
   const catId = useId();
   const clean = category.trim();
+  const { closing, exit } = useExit();
+  const onClose = () => exit(close);
+  const onSave = (v: { text: string; category: string | null }) => exit(() => save(v));
   return (
-    <Modal title={mode === "add" ? "New prayer request" : "Edit prayer"} onClose={onClose}>
+    <Modal title={mode === "add" ? "New prayer request" : "Edit prayer"} onClose={onClose} closing={closing}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {

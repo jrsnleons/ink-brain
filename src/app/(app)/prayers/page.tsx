@@ -6,7 +6,9 @@ import { PlusIcon } from "@/components/shell/icons";
 import { AnsweredDialog, PrayerEditDialog } from "@/components/prayers/PrayerDialogs";
 import { PrayerCard, type PrayerSource } from "@/components/prayers/PrayerCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Segmented } from "@/components/ui/Segmented";
 import { Toast, type ToastState } from "@/components/ui/Toast";
+import { DUR, exitMs, useListMotion } from "@/lib/motion";
 import { useAuth } from "@/lib/auth";
 import { getKnowledgeStore, getPrayerStore, getStore, type Prayer } from "@/lib/data";
 import { answeredThisYear, categoryColor, groupAnsweredByMonth, shortDate, waitedDays, waitedLabel } from "@/lib/prayers";
@@ -46,6 +48,8 @@ export default function PrayersPage() {
   const [answering, setAnswering] = useState<Prayer | null>(null);
   const [deleting, setDeleting] = useState<Prayer | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  /** Cards that are collapsing out of their list (answered, reopened, deleted). */
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const toastId = useRef(0);
   const sourcesRef = useRef(sources);
   useEffect(() => {
@@ -55,6 +59,10 @@ export default function PrayersPage() {
   const showError = useCallback((text: string) => {
     toastId.current += 1;
     setToast({ id: toastId.current, kind: "error", text });
+  }, []);
+  const showInfo = useCallback((text: string, kind: "success" | "info" = "success") => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, kind, text });
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
 
@@ -90,16 +98,38 @@ export default function PrayersPage() {
 
   /** Run a store call, then refresh. On failure show a message and refresh to undo any optimistic change. */
   const act = useCallback(
-    async (fn: () => Promise<unknown>, failure: string) => {
+    async (fn: () => Promise<unknown>, failure: string): Promise<boolean> => {
+      let ok = true;
       try {
         await fn();
       } catch (err) {
         console.error(err);
         showError(failure);
+        ok = false;
       }
       await reload().catch(() => {});
+      return ok;
     },
     [reload, showError],
+  );
+
+  /** Collapse the card out of its list while the store call runs, then refresh. */
+  const actLeaving = useCallback(
+    async (id: string, fn: () => Promise<unknown>, failure: string, done?: string) => {
+      setLeaving((s) => new Set(s).add(id));
+      const wait = new Promise((r) => window.setTimeout(r, exitMs(DUR.slow)));
+      const ok = await act(async () => {
+        const [res] = await Promise.all([fn(), wait]);
+        return res;
+      }, failure);
+      setLeaving((s) => {
+        const n = new Set(s);
+        n.delete(id);
+        return n;
+      });
+      if (ok && done) showInfo(done);
+    },
+    [act, showInfo],
   );
 
   const prayed = (p: Prayer) => {
@@ -121,31 +151,20 @@ export default function PrayersPage() {
   const groups = groupAnsweredByMonth(answered.filter(matches));
   const timeline = groupAnsweredByMonth(answered).flatMap((g) => g.items).slice(0, 6);
 
-  const card = (p: Prayer) => (
+  const itemMotion = useListMotion(prayers === null ? null : prayers.map((p) => p.id));
+  const card = (p: Prayer, index: number) => (
     <PrayerCard
       key={p.id}
       prayer={p}
+      motion={itemMotion(p.id, index)}
+      leaving={leaving.has(p.id)}
       source={p.block_id ? sources[p.block_id] : undefined}
       onPrayed={() => prayed(p)}
       onAnswer={() => setAnswering(p)}
-      onReopen={() => void act(() => getPrayerStore().reopenPrayer(p.id), "Could not reopen this prayer")}
+      onReopen={() => void actLeaving(p.id, () => getPrayerStore().reopenPrayer(p.id), "Could not reopen this prayer", "Moved back to Still praying")}
       onEdit={() => setEditing(p)}
       onDelete={() => setDeleting(p)}
     />
-  );
-
-  const tabBtn = (id: Tab, label: string, count: number) => (
-    <button
-      type="button"
-      aria-pressed={tab === id}
-      onClick={() => setTab(id)}
-      className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium md:h-9 md:flex-none ${
-        tab === id ? "bg-[#1F1F1F] text-white" : "text-[#BDBDBD] hover:text-white"
-      }`}
-    >
-      {label}
-      <span className="text-xs text-text-muted">{count}</span>
-    </button>
   );
 
   const loading = prayers === null;
@@ -173,10 +192,20 @@ export default function PrayersPage() {
       <div className="flex gap-6">
         <section className="flex min-w-0 flex-1 flex-col gap-3.5" aria-label="Prayer list">
           <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:gap-2.5">
-            <div role="group" aria-label="Show" className="flex gap-1 rounded-xl border border-[#1F1F1F] bg-[#0D0D0D] p-1">
-              {tabBtn("open", "Still praying", open.length)}
-              {tabBtn("answered", "Answered", answered.length)}
-            </div>
+            <Segmented<Tab>
+              label="Show"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { id: "open", label: <>Still praying <span className="text-xs text-text-muted">{open.length}</span></> },
+                { id: "answered", label: <>Answered <span className="text-xs text-text-muted">{answered.length}</span></> },
+              ]}
+              className="flex gap-1 rounded-xl border border-[#1F1F1F] bg-[#0D0D0D] p-1"
+              buttonClassName="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium md:h-9 md:flex-none"
+              activeClassName="text-white"
+              inactiveClassName="text-[#BDBDBD] hover:text-white"
+              thumbClassName="rounded-lg bg-[#1F1F1F]"
+            />
             {categories.length > 0 && (
               <div role="group" aria-label="Who for" className="flex flex-wrap gap-1.5">
                 {["All", ...categories].map((k) => {
@@ -188,7 +217,7 @@ export default function PrayersPage() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => setCat(k)}
-                      className="relative h-8 rounded-2xl border px-3 text-[13px] before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
+                      className="m-chip relative h-8 rounded-2xl border px-3 text-[13px] before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
                       style={{
                         color: on ? c : "#BDBDBD",
                         background: on ? `${c}1F` : "transparent",
@@ -204,13 +233,15 @@ export default function PrayersPage() {
           </div>
 
           {loading ? (
-            <p role="status" className="text-sm text-text-muted">
-              Loading…
-            </p>
+            <div role="status" aria-label="Loading prayers" className="flex flex-col gap-2.5">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="m-skeleton h-[104px] rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A]" />
+              ))}
+            </div>
           ) : tab === "open" ? (
             shownOpen.length > 0 ? (
               <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Still praying">
-                {shownOpen.map(card)}
+                {shownOpen.map((p, i) => card(p, i))}
               </ul>
             ) : (
               <EmptyState
@@ -228,7 +259,7 @@ export default function PrayersPage() {
               {groups.map((g) => (
                 <section key={g.key} aria-label={g.label} className="flex flex-col gap-2.5">
                   <h2 className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">{g.label}</h2>
-                  <ul className="m-0 flex list-none flex-col gap-2.5 p-0">{g.items.map(card)}</ul>
+                  <ul className="m-0 flex list-none flex-col gap-2.5 p-0">{g.items.map((p, i) => card(p, i))}</ul>
                 </section>
               ))}
             </div>
@@ -324,7 +355,7 @@ export default function PrayersPage() {
           onSave={(note) => {
             const id = answering.id;
             setAnswering(null);
-            void act(() => getPrayerStore().markAnswered(id, note), "Could not mark this answered");
+            void actLeaving(id, () => getPrayerStore().markAnswered(id, note), "Could not mark this answered", "Marked answered. Thank God.");
           }}
         />
       )}
@@ -338,7 +369,7 @@ export default function PrayersPage() {
           onConfirm={() => {
             const id = deleting.id;
             setDeleting(null);
-            void act(() => getPrayerStore().deletePrayer(id), "Could not delete the prayer");
+            void actLeaving(id, () => getPrayerStore().deletePrayer(id), "Could not delete the prayer");
           }}
         />
       )}

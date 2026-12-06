@@ -58,3 +58,171 @@ body {
   outline: 2px solid var(--chrome-accent);
   outline-offset: 2px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Motion. Calm, quick, purposeful. Only transform and opacity move;   */
+/* nothing here is applied to the ink canvas.                          */
+/* ------------------------------------------------------------------ */
+:root {
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.3, 0, 0, 1.2);
+  /* Distances and scales are tokens so reduced motion can zero them. */
+  --m-rise: 8px;
+  --m-slide: 100%;
+  --m-scale-from: 0.96;
+  --m-press: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0.01ms;
+    --dur-2: 0.01ms;
+    --dur-3: 0.01ms;
+    --m-rise: 0px;
+    --m-slide: 0px;
+    --m-scale-from: 1;
+    --m-press: 1;
+  }
+}
+
+@keyframes m-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes m-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes m-rise-in {
+  from { opacity: 0; transform: translateY(var(--m-rise)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-sheet-up {
+  from { transform: translateY(var(--m-slide)); }
+  to { transform: none; }
+}
+@keyframes m-sheet-down {
+  from { transform: none; }
+  to { transform: translateY(var(--m-slide)); }
+}
+@keyframes m-sheet-in-right {
+  from { transform: translateX(var(--m-slide)); }
+  to { transform: none; }
+}
+@keyframes m-sheet-out-right {
+  from { transform: none; }
+  to { transform: translateX(var(--m-slide)); }
+}
+@keyframes m-scale-in {
+  from { opacity: 0; transform: scale(var(--m-scale-from)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-scale-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(var(--m-scale-from)); }
+}
+@keyframes m-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@keyframes m-pulse-soft {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes m-check-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes m-tick {
+  from { opacity: 0; transform: translateY(calc(var(--m-rise) * 0.5)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-collapse {
+  0% { opacity: 1; height: var(--m-h); transform: none; }
+  45% { opacity: 0; height: var(--m-h); transform: scale(var(--m-scale-from)); }
+  100% { opacity: 0; height: 0; margin-top: -0.625rem; padding-block: 0; border-width: 0; transform: scale(var(--m-scale-from)); }
+}
+
+.m-fade-in { animation: m-fade-in var(--dur-2) var(--ease) backwards; }
+.m-rise-in { animation: m-rise-in var(--dur-2) var(--ease) backwards; }
+.m-scale-in { animation: m-scale-in var(--dur-2) var(--ease) backwards; }
+.m-pop { animation: m-check-pop var(--dur-3) var(--ease-pop) backwards; }
+.m-tick { animation: m-tick var(--dur-2) var(--ease) backwards; }
+.m-pulse-soft { animation: m-pulse-soft 1.6s ease-in-out infinite; }
+.m-route { animation: m-rise-in var(--dur-2) var(--ease) backwards; }
+.m-collapse { overflow: hidden; pointer-events: none; animation: m-collapse var(--dur-3) var(--ease) forwards; }
+
+/* Backdrop + dialogs: enter on mount, exit while data-closing is set. */
+.m-backdrop { animation: m-fade-in var(--dur-2) var(--ease) backwards; }
+.m-backdrop[data-closing] { animation: m-fade-out var(--dur-2) var(--ease) forwards; }
+.m-dialog { animation: m-scale-in var(--dur-2) var(--ease) backwards; }
+.m-dialog[data-closing] { animation: m-scale-out var(--dur-1) var(--ease) forwards; }
+/* Bottom sheet on phones, right-hand panel from md up. */
+.m-sheet { animation: m-sheet-up var(--dur-3) var(--ease) backwards; }
+.m-sheet[data-closing] { animation: m-sheet-down var(--dur-2) var(--ease) forwards; }
+@media (min-width: 48rem) {
+  .m-sheet { animation-name: m-sheet-in-right; }
+  .m-sheet[data-closing] { animation-name: m-sheet-out-right; }
+}
+/* Modal that is a bottom sheet on phones and a centred dialog from sm up. */
+.m-modal { animation: m-sheet-up var(--dur-3) var(--ease) backwards; }
+.m-modal[data-closing] { animation: m-sheet-down var(--dur-2) var(--ease) forwards; }
+@media (min-width: 40rem) {
+  .m-modal { animation-name: m-scale-in; animation-duration: var(--dur-2); }
+  .m-modal[data-closing] { animation-name: m-scale-out; animation-duration: var(--dur-1); }
+}
+/* Always slides up from the bottom edge (the handwriting strip on phones). */
+.m-modal-up { animation: m-sheet-up var(--dur-3) var(--ease) backwards; }
+.m-modal-up[data-closing] { animation: m-sheet-down var(--dur-1) var(--ease) forwards; }
+.m-toast { animation: m-rise-in var(--dur-2) var(--ease) backwards; }
+.m-toast[data-closing] { animation: m-fade-out var(--dur-1) var(--ease) forwards; }
+.m-pop-in { animation: m-scale-in var(--dur-2) var(--ease-pop) backwards; }
+.m-pop-in[data-closing] { animation: m-scale-out var(--dur-1) var(--ease) forwards; }
+
+/* Skeleton shimmer. Uses a gradient that moves, on a small element only. */
+.m-skeleton {
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.07) 50%, transparent 100%);
+  background-size: 60% 100%;
+  background-repeat: no-repeat;
+  animation: m-shimmer 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-skeleton, .m-pulse-soft { animation: none; }
+}
+
+/* Press feedback and gentle hover colour changes. The individual `scale`
+   property composes with Tailwind's translate/rotate. */
+:where(button, a[href], [role="button"], summary):not(:disabled) {
+  transition:
+    scale var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    opacity var(--dur-1) var(--ease);
+}
+:where(button, a[href], [role="button"]):not(:disabled):active {
+  scale: var(--m-press);
+}
+/* Opt out for anything that must not react (e.g. drag handles). */
+[data-no-press]:active, [data-no-press] *:active { scale: 1 !important; }
+
+/* Sliding active indicators (rail, tabs, segmented controls). */
+.m-slider {
+  transition:
+    transform var(--dur-3) var(--ease),
+    width var(--dur-3) var(--ease),
+    height var(--dur-3) var(--ease),
+    opacity var(--dur-2) var(--ease);
+  will-change: transform;
+}
+.m-slider[data-instant] { transition: none; }
+
+/* A removed chip or row fades and shrinks out; it is unmounted right after. */
+.m-leave { animation: m-scale-out var(--dur-1) var(--ease) forwards; pointer-events: none; }
+
+/* Chip that fills in when a suggestion is accepted. */
+.m-chip { transition: background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }

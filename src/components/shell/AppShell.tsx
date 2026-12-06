@@ -21,10 +21,13 @@ function Shell({ children }: { children: ReactNode }) {
       {!hideRail && <Rail />}
       <main
         id="main"
+        // Content fades and rises in on route changes while the rail and tabs stay put.
+        // The note routes hold the ink canvas, which never animates.
+        key={immersive ? "immersive" : pathname}
         className={
           immersive
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
-            : "flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 md:px-9 md:pb-8"
+            : "m-route flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 md:px-9 md:pb-8"
         }
       >
         {children}
