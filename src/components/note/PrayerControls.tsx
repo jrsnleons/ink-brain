@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useId, useState } from "react";
 import type { PaperId } from "@/lib/paper";
@@ -48,8 +49,9 @@ export function PrayerTrackForm(props: {
       <label htmlFor={id} className="text-xs font-medium" style={{ color: tone.muted }}>
         Who or what is it for? (optional)
       </label>
-      <input
+      <HwInput
         id={id}
+        label="Prayer category"
         value={value}
         maxLength={40}
         onChange={(e) => setValue(e.target.value)}

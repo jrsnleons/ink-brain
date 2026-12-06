@@ -1,5 +1,6 @@
 "use client";
 
+import { HwTextarea } from "@/components/handwriting/HandwritingField";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { BibleTranslation, Block, Link, Note, Tag, VerseRef } from "@/lib/data";
 import { PAPERS } from "@/lib/paper";
@@ -28,8 +29,9 @@ function AutoText(props: { value: string; label: string; onChange(v: string): vo
     return () => ro.disconnect();
   }, []);
   return (
-    <textarea
+    <HwTextarea
       ref={ref}
+      label={props.label}
       rows={1}
       value={props.value}
       aria-label={props.label}

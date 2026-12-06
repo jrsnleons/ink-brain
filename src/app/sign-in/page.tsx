@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -82,7 +83,8 @@ export default function SignInPage() {
               <label htmlFor="email" className="text-[13px] text-text-muted">
                 Email
               </label>
-              <input
+              <HwInput
+                noHandwriting
                 id="email"
                 type="email"
                 name="email"
@@ -97,7 +99,8 @@ export default function SignInPage() {
               <label htmlFor="password" className="text-[13px] text-text-muted">
                 Password
               </label>
-              <input
+              <HwInput
+                noHandwriting
                 id="password"
                 type="password"
                 name="password"

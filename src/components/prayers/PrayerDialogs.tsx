@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput, HwTextarea } from "@/components/handwriting/HandwritingField";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
 
@@ -72,8 +73,9 @@ export function AnsweredDialog({
         <label htmlFor={id} className="text-xs font-medium text-[#9A9A9A]">
           How did God answer? (optional)
         </label>
-        <textarea
+        <HwTextarea
           id={id}
+          label="How God answered"
           data-autofocus
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -119,8 +121,9 @@ export function PrayerEditDialog({
         <label htmlFor={textId} className="text-xs font-medium text-[#9A9A9A]">
           Prayer request
         </label>
-        <textarea
+        <HwTextarea
           id={textId}
+          label="Prayer request"
           data-autofocus
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -131,8 +134,9 @@ export function PrayerEditDialog({
         <label htmlFor={catId} className="text-xs font-medium text-[#9A9A9A]">
           Category (optional)
         </label>
-        <input
+        <HwInput
           id={catId}
+          label="Category"
           value={category}
           maxLength={40}
           onChange={(e) => setCategory(e.target.value)}

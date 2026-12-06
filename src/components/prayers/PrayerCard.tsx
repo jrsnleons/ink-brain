@@ -110,7 +110,7 @@ export function PrayerCard(props: Props) {
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span
-          className={`font-hand text-[24px] leading-7 md:text-[27px] md:leading-8 ${done ? "text-[#9A9A9A]" : "text-[#ECE6D6]"}`}
+          className={`font-serif text-[18px] leading-[26px] md:text-[20px] md:leading-7 ${done ? "text-[#9A9A9A]" : "text-[#ECE6D6]"}`}
           style={{ overflowWrap: "anywhere" }}
         >
           {p.text}

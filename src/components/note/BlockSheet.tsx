@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { getKnowledgeStore, type Block, type Note } from "@/lib/data";
@@ -43,7 +44,8 @@ function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge 
   const activeIndex = Math.min(active, Math.max(0, options.length - 1));
   return (
     <div className="relative" data-combobox-open={showList ? "true" : "false"}>
-      <input
+      <HwInput
+        label="Add tag"
         role="combobox"
         aria-label="Add tag"
         aria-expanded={showList}
@@ -149,7 +151,8 @@ function NotePicker({ block, currentNoteId, knowledge }: { block: Block; current
   const shown = results.filter((n) => n.id !== currentNoteId && !linked.has(n.id));
   return (
     <div className="flex flex-col gap-2">
-      <input
+      <HwInput
+        label="Link to a note"
         type="search"
         aria-label="Link to a note"
         placeholder="Link to a note"

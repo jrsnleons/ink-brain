@@ -13,7 +13,7 @@
  * `noHandwriting` (opt out), `wrapperClassName` (the element around the field, default "relative block w-full").
  * Never active for disabled/readOnly fields or input types password, email, url, hidden, file, checkbox, radio.
  */
-import { forwardRef, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 import { deleteWordBefore, insertAt, setNativeValue } from "@/lib/handwriting/insert";
 import { HandwritingStrip } from "./HandwritingStrip";
@@ -23,6 +23,7 @@ type El = HTMLInputElement | HTMLTextAreaElement;
 
 const REFUSED_TYPES = new Set(["password", "email", "url", "hidden", "file", "checkbox", "radio", "range", "color", "date", "time", "datetime-local", "month", "week", "button", "submit", "reset", "image"]);
 const PEN_GUARD_MS = 500;
+const MIN_BUTTON_WIDTH = 140;
 
 export interface HandwritingExtras {
   /** Opt out (sign-in forms etc.). */
@@ -123,6 +124,8 @@ function useHandwriting({ multiline, enabled, label }: Opts) {
       if (!enabled || e.pointerType !== "pen") return;
       e.preventDefault();
       penDownAt.current = Date.now();
+      // An autofocused field already has the soft keyboard up: drop focus (onBlur keeps the caret).
+      if (document.activeElement === e.currentTarget) e.currentTarget.blur();
       setOpen(true);
     },
     [enabled],
@@ -153,7 +156,15 @@ function useHandwriting({ multiline, enabled, label }: Opts) {
     }
   }, []);
 
-  const showButton = enabled && (penSeen || fine);
+  // A field too narrow to spare 44px for the pen button (e.g. the phone note title) goes without one.
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    if (!wrapper || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setWide(wrapper.clientWidth >= MIN_BUTTON_WIDTH));
+    ro.observe(wrapper);
+    return () => ro.disconnect();
+  }, [wrapper]);
+  const showButton = enabled && wide && (penSeen || fine);
 
   const penButton: ReactNode = showButton ? (
     <button

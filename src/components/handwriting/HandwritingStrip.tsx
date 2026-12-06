@@ -124,6 +124,32 @@ export function HandwritingStrip(props: HandwritingStripProps) {
     };
   }, [anchor, height]);
 
+  // Bottom-sheet mode: keep the field being written into visible above the strip. Scroll its
+  // scroll container first; if that is not enough, lift the enclosing dialog and put it back on close.
+  const isPhone = !!place?.phone;
+  useLayoutEffect(() => {
+    if (!isPhone || !anchor || !panelRef.current) return;
+    const sheetTop = () => window.innerHeight - (panelRef.current?.offsetHeight ?? 0) - 8;
+    let over = anchor.getBoundingClientRect().bottom - sheetTop();
+    if (over <= 0) return;
+    for (let n = anchor.parentElement; n && over > 0; n = n.parentElement) {
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight) {
+        const before = n.scrollTop;
+        n.scrollBy(0, over);
+        over -= n.scrollTop - before;
+      }
+    }
+    const dialog = anchor.closest<HTMLElement>('[role="dialog"]');
+    if (over <= 0 || !dialog) return;
+    const prev = dialog.style.transform;
+    const room = Math.max(0, dialog.getBoundingClientRect().top - 8);
+    dialog.style.setProperty("transform", `translateY(${-Math.min(over, room)}px)`);
+    return () => {
+      dialog.style.setProperty("transform", prev);
+    };
+  }, [isPhone, anchor]);
+
   // Canvas backing store follows the writing area.
   useEffect(() => {
     const el = areaRef.current;

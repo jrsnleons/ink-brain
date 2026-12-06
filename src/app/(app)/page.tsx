@@ -214,7 +214,7 @@ export default function Home() {
             <span className="text-xs font-semibold uppercase tracking-[0.08em]" style={{ color: PAPERS[resume.note.paper].accent }}>
               Continue your journal · page {resume.pages}
             </span>
-            <span className="font-hand text-[26px] leading-[40px] md:text-[29px]">
+            <span className="font-serif text-[19px] leading-[40px] md:text-[21px]">
               {resume.excerpt ? `…${resume.excerpt.length > 140 ? resume.excerpt.slice(-140) : resume.excerpt}` : "Pick up where you left off."}
             </span>
             <span className="mt-auto flex flex-wrap items-center gap-2 text-[13px]" style={{ opacity: 0.75 }}>
@@ -286,7 +286,7 @@ export default function Home() {
                   >
                     {excerpt && (
                       <span
-                        className="line-clamp-2 block rounded-[10px] px-3.5 py-2.5 font-hand text-[22px] leading-8"
+                        className="line-clamp-2 block rounded-[10px] px-3.5 py-2.5 font-serif text-[16px] leading-6"
                         style={{ background: PAPERS[note.paper].page, color: PAPERS[note.paper].ink }}
                       >
                         {excerpt}

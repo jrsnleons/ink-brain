@@ -1,5 +1,6 @@
 "use client";
 
+import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AiError } from "@/lib/ai/client";
@@ -535,12 +536,14 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             <path d="m15 18-6-6 6-6" />
           </svg>
         </Link>
-        <input
+        <HwInput
+          label="Note title"
+          wrapperClassName="relative block min-w-0 flex-1"
           value={title}
           onChange={(e) => onTitle(e.target.value)}
           aria-label="Note title"
           placeholder="Untitled"
-          className="h-11 min-w-0 flex-1 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
+          className="h-11 w-full min-w-0 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
         />
         <span
           role="status"
