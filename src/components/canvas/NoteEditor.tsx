@@ -2,8 +2,20 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AiError } from "@/lib/ai/client";
+import { renderPageForAI } from "@/lib/ai/render";
+import type { ReadQuality } from "@/lib/ai/types";
 import { useAuth } from "@/lib/auth";
-import { getStore, type Note, type NotesStore } from "@/lib/data";
+import { matchBlocks } from "@/lib/blocks";
+import { getKnowledgeStore, getStore, type Block, type Note, type NotesStore } from "@/lib/data";
+import { getReader } from "@/lib/reader";
+import { AreasOverlay } from "@/components/note/AreasOverlay";
+import { BlockSheet } from "@/components/note/BlockSheet";
+import { ConvertIcon, InkPenIcon, MoreIcon, RefreshIcon, SlidersIcon, TextLinesIcon } from "@/components/note/noteIcons";
+import { TextView } from "@/components/note/TextView";
+import { useKnowledge } from "@/components/note/useKnowledge";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toast, type ToastState } from "@/components/ui/Toast";
 import type { PaperId, PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
 import {
@@ -20,6 +32,10 @@ import { InkCanvas, type CanvasTool } from "./InkCanvas";
 import { Toolbar, colorFor, sizeFor } from "./Toolbar";
 
 const SAVE_DELAY = 800;
+const AUTO_READ_DELAY = 4000;
+const LONG_PRESS_MS = 600;
+
+type View = "ink" | "text";
 
 type Pages = Stroke[][];
 type SaveState = "saved" | "saving" | "error";
@@ -31,7 +47,7 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
   return replacePresent(h, [...h.present, ...extra]);
 }
 
-export function NoteEditor({ noteId }: { noteId: string }) {
+export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; initialView?: View }) {
   const { status: authStatus } = useAuth();
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
@@ -44,6 +60,16 @@ export function NoteEditor({ noteId }: { noteId: string }) {
   const [sizeStep, setSizeStep] = useState(1);
   const [penOnly, setPenOnly] = useState(true);
 
+  const [view, setViewState] = useState<View>(initialView);
+  const [showAreas, setShowAreas] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [readingPage, setReadingPage] = useState<number | null>(null);
+  const [confirmRead, setConfirmRead] = useState<{ index: number; quality: ReadQuality } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [pageIds, setPageIds] = useState<Array<string | undefined>>([]);
+
   const storeRef = useRef<NotesStore | null>(null);
   const pagesRef = useRef<Pages>([]);
   const savedRef = useRef<Array<Stroke[] | undefined>>([]);
@@ -52,10 +78,33 @@ export function NoteEditor({ noteId }: { noteId: string }) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const noteIdRef = useRef(noteId);
+  const noteRef = useRef<Note | null>(null);
+  const readingRef = useRef(false);
+  const lastReadRef = useRef<Array<Stroke[] | undefined>>([]);
+  const currentPageRef = useRef(0);
+  const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastId = useRef(0);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const longPressRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
 
   useEffect(() => {
     pagesRef.current = hist?.present ?? [];
   }, [hist]);
+
+  useEffect(() => {
+    noteRef.current = note;
+  }, [note]);
+
+  const showToast = useCallback((kind: ToastState["kind"], text: string, action?: ToastState["action"]) => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, kind, text, action });
+  }, []);
+  const closeToast = useCallback(() => setToast(null), []);
+  const kn = useKnowledge(noteId, loadState === "ready", (m) => showToast("error", m));
+  const knRef = useRef(kn);
+  useEffect(() => {
+    knRef.current = kn;
+  });
 
   // Load.
   useEffect(() => {
@@ -83,6 +132,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
           ids[p.index] = p.id;
         }
         pageIdsRef.current = ids;
+        setPageIds(ids.slice());
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
@@ -121,8 +171,10 @@ export function NoteEditor({ noteId }: { noteId: string }) {
           width: PAGE_WIDTH,
           height: PAGE_HEIGHT,
         });
+        const isNew = pageIdsRef.current[i] !== saved.id;
         pageIdsRef.current[i] = saved.id;
         savedRef.current[i] = strokes;
+        if (isNew) setPageIds(pageIdsRef.current.slice());
       }
       const clean = pagesRef.current.every((s, i) => savedRef.current[i] === s) && !titleRef.current.dirty;
       setSaveState(clean ? "saved" : "saving");
@@ -165,13 +217,186 @@ export function NoteEditor({ noteId }: { noteId: string }) {
     };
   }, [flush]);
 
+  // -------------------------------------------------------------------------
+  // Handwriting to text
+  // -------------------------------------------------------------------------
+  const readPageAt = useCallback(
+    async (index: number, opts: { quality?: ReadQuality; auto?: boolean; confirmed?: boolean } = {}) => {
+      const quality = opts.quality ?? "fast";
+      const n = noteRef.current;
+      if (!n || readingRef.current) return;
+      const kstore = getKnowledgeStore();
+
+      if (n.type === "journal" && !opts.confirmed) {
+        const settings = await kstore.getSettings();
+        if (settings.ask_before_ai_journal) {
+          if (!opts.auto) setConfirmRead({ index, quality });
+          return;
+        }
+      }
+
+      readingRef.current = true;
+      setReadingPage(index);
+      showToast("progress", "Reading…");
+      try {
+        await flush();
+        const strokes = pagesRef.current[index] ?? [];
+        if (strokes.length === 0) {
+          showToast("info", "Nothing written on this page yet");
+          return;
+        }
+        const pageId = pageIdsRef.current[index];
+        if (!pageId) throw new Error("Could not save the page before reading it");
+
+        const rendered = await renderPageForAI(strokes, PAGE_WIDTH, PAGE_HEIGHT);
+        const existingTags = (await kstore.listTags()).map((t) => t.name);
+        const res = await getReader()({
+          image: rendered.image,
+          width: rendered.width,
+          height: rendered.height,
+          quality,
+          noteType: n.type,
+          existingTags,
+        });
+        lastReadRef.current[index] = strokes;
+        if (res.blocks.length === 0) {
+          showToast("info", "No handwriting found on this page");
+          return;
+        }
+        const old = (await kstore.listBlocks(noteIdRef.current)).filter((b) => b.page_id === pageId);
+        await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, res.blocks));
+        await knRef.current.reload();
+        showToast("info", `Converted to text · ${res.blocks.length} ${res.blocks.length === 1 ? "paragraph" : "paragraphs"}`);
+      } catch (err) {
+        if (err instanceof AiError) {
+          if (err.code === "unauthorized") {
+            if (!opts.auto) showToast("error", err.message, { href: "/sign-in/", label: "Sign in" });
+            else setToast(null);
+          } else showToast("error", err.message);
+        } else {
+          console.error(err);
+          showToast("error", err instanceof Error && err.message.startsWith("Could not save") ? err.message : "Reading failed. Try again");
+        }
+      } finally {
+        readingRef.current = false;
+        setReadingPage(null);
+      }
+    },
+    [flush, showToast],
+  );
+
+  const autoReadRef = useRef<(index: number) => Promise<void>>(async () => {});
+  const autoRead = useCallback(
+    async (index: number) => {
+      if (readingRef.current) {
+        autoTimerRef.current = setTimeout(() => void autoReadRef.current(index), AUTO_READ_DELAY);
+        return;
+      }
+      try {
+        const settings = await getKnowledgeStore().getSettings();
+        const n = noteRef.current;
+        if (!settings.auto_read || !n) return;
+        if (n.type === "journal" && settings.ask_before_ai_journal) return;
+        const strokes = pagesRef.current[index];
+        if (!strokes || strokes.length === 0 || lastReadRef.current[index] === strokes) return;
+        await readPageAt(index, { auto: true });
+      } catch (err) {
+        console.error("auto read failed", err);
+      }
+    },
+    [readPageAt],
+  );
+
+  useEffect(() => {
+    autoReadRef.current = autoRead;
+  });
+
   const commitPage = useCallback(
     (index: number, strokes: Stroke[]) => {
       setHist((h) => (h ? pushHistory(h, h.present.map((p, i) => (i === index ? strokes : p))) : h));
       scheduleSave();
+      currentPageRef.current = index;
+      setCurrentPage(index);
+      if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = setTimeout(() => {
+        autoTimerRef.current = null;
+        void autoRead(index);
+      }, AUTO_READ_DELAY);
     },
-    [scheduleSave],
+    [scheduleSave, autoRead],
   );
+
+  useEffect(
+    () => () => {
+      if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
+    },
+    [],
+  );
+
+  const setView = useCallback((v: View) => {
+    setViewState(v);
+    setSelectedId(null);
+    try {
+      const url = new URL(window.location.href);
+      if (v === "text") url.searchParams.set("view", "text");
+      else url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      /* the view still switches without a URL update */
+    }
+  }, []);
+
+  const readCurrent = (quality: ReadQuality) => void readPageAt(currentPageRef.current, { quality });
+
+  const onScrollPages = (e: React.UIEvent<HTMLDivElement>) => {
+    const root = e.currentTarget;
+    const rr = root.getBoundingClientRect();
+    let best = currentPageRef.current;
+    let bestVisible = 0;
+    root.querySelectorAll<HTMLElement>("[data-page-index]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const visible = Math.min(r.bottom, rr.bottom) - Math.max(r.top, rr.top);
+      if (visible > bestVisible) {
+        bestVisible = visible;
+        best = Number(el.dataset.pageIndex);
+      }
+    });
+    currentPageRef.current = best;
+    setCurrentPage(best);
+  };
+
+  // Close the overflow menu on outside press or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const down = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [menuOpen]);
+
+  const startLongPress = () => {
+    const lp = longPressRef.current;
+    lp.fired = false;
+    if (lp.timer) clearTimeout(lp.timer);
+    lp.timer = setTimeout(() => {
+      lp.timer = null;
+      lp.fired = true;
+      readCurrent("careful");
+    }, LONG_PRESS_MS);
+  };
+  const cancelLongPress = () => {
+    const lp = longPressRef.current;
+    if (lp.timer) clearTimeout(lp.timer);
+    lp.timer = null;
+  };
 
   const undo = useCallback(() => {
     setHist((h) => (h ? padPages(undoHistory(h), h.present.length) : h));
@@ -237,9 +462,25 @@ export function NoteEditor({ noteId }: { noteId: string }) {
     );
   }
 
+  const pageBlocks = (i: number): Block[] => {
+    const id = pageIds[i];
+    return id ? kn.blocks.filter((b) => b.page_id === id).sort((a, b) => a.order - b.order) : [];
+  };
+  const hasAnyBlocks = kn.blocks.length > 0;
+  const selected = selectedId ? kn.blocks.find((b) => b.id === selectedId) : undefined;
+  const refFor = (b: Block): string => {
+    const pi = Math.max(0, pageIds.indexOf(b.page_id ?? undefined));
+    const n = pageBlocks(pi).findIndex((x) => x.id === b.id);
+    return `${pi + 1}.${n + 1}`;
+  };
+  const reading = readingPage !== null;
+  const currentHasInk = (pages[Math.min(currentPage, pages.length - 1)] ?? []).length > 0;
+
+  const segBase = "flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium md:px-3.5 md:text-sm";
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-black text-[#EDEDED]">
-      <header className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-3">
+      <header className="flex shrink-0 items-center gap-1.5 border-b border-[#1A1A1A] px-3 pb-2 pt-3 md:gap-3 md:px-5">
         <Link
           href="/"
           aria-label="Back"
@@ -260,65 +501,224 @@ export function NoteEditor({ noteId }: { noteId: string }) {
           role="status"
           aria-live="polite"
           data-testid="save-status"
-          className={`shrink-0 pr-2 text-xs ${saveState === "error" ? "text-[#FF7B72]" : "text-[#9A9A9A]"}`}
+          className={`shrink-0 text-xs max-md:sr-only md:pr-1 ${saveState === "error" ? "text-[#FF7B72]" : "text-[#9A9A9A]"}`}
         >
           {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
         </span>
+
+        <div role="group" aria-label="View" className="flex shrink-0 gap-0.5 rounded-xl border border-[#1F1F1F] bg-[#0D0D0D] p-[3px]">
+          <button
+            type="button"
+            aria-pressed={view === "ink"}
+            onClick={() => setView("ink")}
+            className={`${segBase} ${view === "ink" ? "bg-[#1C1C1C] text-white" : "text-[#9A9A9A] hover:text-white"}`}
+          >
+            <span className="hidden md:inline">
+              <InkPenIcon size={16} />
+            </span>
+            Ink
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "text"}
+            onClick={() => setView("text")}
+            className={`${segBase} ${view === "text" ? "bg-[#1C1C1C] text-white" : "text-[#9A9A9A] hover:text-white"}`}
+          >
+            <span className="hidden md:inline">
+              <TextLinesIcon size={16} />
+            </span>
+            Text
+          </button>
+        </div>
+
+        <button
+          type="button"
+          aria-label="Convert to text"
+          title="Convert to text (hold to re-read carefully)"
+          disabled={reading}
+          onPointerDown={startLongPress}
+          onPointerUp={cancelLongPress}
+          onPointerLeave={cancelLongPress}
+          onPointerCancel={cancelLongPress}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => {
+            if (longPressRef.current.fired) {
+              longPressRef.current.fired = false;
+              return;
+            }
+            readCurrent("fast");
+          }}
+          className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#262626] px-0 text-sm font-medium text-[#EDEDED] hover:bg-[#141414] disabled:opacity-60 md:px-4"
+        >
+          <ConvertIcon size={20} />
+          <span className="hidden md:inline">{reading ? "Reading…" : "Convert to text"}</span>
+        </button>
+
+        <div ref={menuRef} className="relative shrink-0">
+          <button
+            type="button"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+            className={`flex size-11 items-center justify-center rounded-full text-[#BDBDBD] hover:bg-[#141414] hover:text-white ${menuOpen ? "bg-[#1C1C1C]" : ""}`}
+          >
+            <MoreIcon size={20} />
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="More actions"
+              className="absolute right-0 top-full z-30 mt-1 flex w-64 flex-col rounded-2xl border border-[#262626] bg-[#0A0A0A] p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.8)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                disabled={reading || !currentHasInk}
+                onClick={() => {
+                  setMenuOpen(false);
+                  readCurrent("careful");
+                }}
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#141414] disabled:opacity-40"
+              >
+                <RefreshIcon size={18} />
+                Re-read carefully
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={showAreas}
+                disabled={view !== "ink" || !hasAnyBlocks}
+                onClick={() => {
+                  setShowAreas((v) => !v);
+                  setMenuOpen(false);
+                }}
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-[#141414] disabled:opacity-40"
+              >
+                <SlidersIcon size={18} />
+                <span className="flex-1">Show text areas</span>
+                <span aria-hidden="true" className="text-xs text-[#9A9A9A]">
+                  {showAreas ? "On" : "Off"}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller">
-          <div className="mx-auto w-full max-w-[1100px] px-3 pb-28 pt-1">
-            {pages.map((strokes, i) => (
-              <div key={i} className="mb-4 overflow-hidden rounded-2xl" data-testid={`page-${i}`}>
-                <InkCanvas
-                  paper={note.paper}
-                  pattern={note.pattern}
-                  strokes={strokes}
-                  onChange={(s) => commitPage(i, s)}
-                  tool={tool}
-                  color={color}
-                  size={size}
-                  penOnly={penOnly}
-                />
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={addPage}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#2A2A2A] text-sm font-medium text-[#BDBDBD] hover:bg-[#0A0A0A] hover:text-white"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add page
-            </button>
-          </div>
+        <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller" onScroll={onScrollPages}>
+          {view === "ink" ? (
+            <div className="mx-auto w-full max-w-[1100px] px-3 pb-28 pt-3">
+              {pages.map((strokes, i) => (
+                <div key={i} className="relative mb-4 overflow-hidden rounded-2xl" data-testid={`page-${i}`} data-page-index={i}>
+                  <InkCanvas
+                    paper={note.paper}
+                    pattern={note.pattern}
+                    strokes={strokes}
+                    onChange={(s) => commitPage(i, s)}
+                    tool={tool}
+                    color={color}
+                    size={size}
+                    penOnly={penOnly}
+                  />
+                  {showAreas && (
+                    <AreasOverlay blocks={pageBlocks(i)} paper={note.paper} selectedId={selectedId} onOpen={setSelectedId} />
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={addPage}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#2A2A2A] text-sm font-medium text-[#BDBDBD] hover:bg-[#0A0A0A] hover:text-white"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add page
+              </button>
+            </div>
+          ) : (
+            <div className="mx-auto w-full max-w-[900px] px-3 pb-12 pt-3">
+              <p className="m-0 px-1 pb-3 text-[13px] text-[#9A9A9A]">
+                Edit any paragraph. Tap the tag button on a paragraph to tag or link it.
+              </p>
+              <TextView
+                note={note}
+                pageInk={pages.map((s) => s.length > 0)}
+                pageIds={pageIds}
+                blocks={kn.blocks}
+                blockTags={kn.blockTags}
+                tags={kn.tags}
+                links={kn.links}
+                selectedId={selectedId}
+                readingPage={readingPage}
+                onOpenBlock={setSelectedId}
+                onSetText={kn.setText}
+                onAccept={(id, name) => void kn.acceptSuggestion(id, name)}
+                onReadPage={(i) => void readPageAt(i)}
+              />
+            </div>
+          )}
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
-          <div className="pointer-events-auto max-w-full">
-            <Toolbar
-              tool={tool}
-              onTool={setTool}
-              paper={note.paper}
-              onPaper={(paper) => patchNote({ paper })}
-              pattern={note.pattern}
-              onPattern={(pattern) => patchNote({ pattern })}
-              colorSlot={colorSlot}
-              onColorSlot={setColorSlot}
-              sizeStep={sizeStep}
-              onSizeStep={setSizeStep}
-              penOnly={penOnly}
-              onPenOnly={setPenOnly}
-              canUndo={canUndo(hist)}
-              canRedo={canRedo(hist)}
-              onUndo={undo}
-              onRedo={redo}
-            />
+        {view === "ink" && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
+            <div className="pointer-events-auto max-w-full">
+              <Toolbar
+                tool={tool}
+                onTool={setTool}
+                paper={note.paper}
+                onPaper={(paper) => patchNote({ paper })}
+                pattern={note.pattern}
+                onPattern={(pattern) => patchNote({ pattern })}
+                colorSlot={colorSlot}
+                onColorSlot={setColorSlot}
+                sizeStep={sizeStep}
+                onSizeStep={setSizeStep}
+                penOnly={penOnly}
+                onPenOnly={setPenOnly}
+                canUndo={canUndo(hist)}
+                canRedo={canRedo(hist)}
+                onUndo={undo}
+                onRedo={redo}
+              />
+            </div>
           </div>
-        </div>
+        )}
+
+        <Toast toast={toast} onClose={closeToast} />
       </div>
+
+      {selected && (
+        <BlockSheet
+          block={selected}
+          refLabel={refFor(selected)}
+          noteId={noteId}
+          knowledge={kn}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+
+      {confirmRead && (
+        <ConfirmDialog
+          title="Send this page to the AI to read?"
+          body="Journal pages are private."
+          confirmLabel="Read"
+          dontAskLabel="Don't ask again"
+          onCancel={() => setConfirmRead(null)}
+          onConfirm={(dontAsk) => {
+            const req = confirmRead;
+            setConfirmRead(null);
+            if (dontAsk) {
+              getKnowledgeStore()
+                .updateSettings({ ask_before_ai_journal: false })
+                .catch(() => showToast("error", "Could not save that setting"));
+            }
+            void readPageAt(req.index, { quality: req.quality, confirmed: true });
+          }}
+        />
+      )}
     </div>
   );
 }
