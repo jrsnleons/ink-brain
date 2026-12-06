@@ -20,7 +20,9 @@ import { useKnowledge } from "@/components/note/useKnowledge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast, type ToastState } from "@/components/ui/Toast";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
-import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
+import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
+import { parseViewport } from "@/lib/viewport/transform";
+import { bboxToWorld, freeformPageSize, renderFreeformForAI, type AiRegion } from "@/lib/viewport/freeform";
 import {
   canRedo,
   canUndo,
@@ -31,8 +33,11 @@ import {
   undoHistory,
   type History,
 } from "@/lib/ink/history";
-import { InkCanvas, type CanvasTool } from "./InkCanvas";
+import type { CanvasTool } from "./InkCanvas";
+import { ViewportCanvas, type ViewApi } from "./ViewportCanvas";
+import { ViewHud } from "./ViewHud";
 import { Toolbar, colorFor, sizeFor } from "./Toolbar";
+import { DEFAULT_PEN_STEP, PEN_SIZES } from "@/lib/ink/render";
 
 const SAVE_DELAY = 800;
 const AUTO_READ_DELAY = 4000;
@@ -50,6 +55,37 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
   return replacePresent(h, [...h.present, ...extra]);
 }
 
+const PEN_SIZE_KEY = "inkbrain:pen-size";
+const VIEW_KEY = (id: string) => `inkbrain:view:${id}`;
+const LOCK_KEY = "inkbrain:view-lock";
+
+function loadView(noteId: string): { viewport: Viewport | null; rotate: boolean } {
+  try {
+    const raw = window.localStorage.getItem(VIEW_KEY(noteId));
+    if (!raw) return { viewport: null, rotate: false };
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    return { viewport: parseViewport(o), rotate: o.rotate === true };
+  } catch {
+    return { viewport: null, rotate: false };
+  }
+}
+
+function saveView(noteId: string, viewport: Viewport | null, rotate: boolean): void {
+  try {
+    window.localStorage.setItem(VIEW_KEY(noteId), JSON.stringify({ ...(viewport ?? {}), rotate }));
+  } catch {
+    /* private mode or blocked storage: the view just is not remembered */
+  }
+}
+
+function loadLock(): boolean {
+  try {
+    return window.localStorage.getItem(LOCK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; initialView?: View }) {
   const { status: authStatus } = useAuth();
   const [note, setNote] = useState<Note | null>(null);
@@ -60,7 +96,15 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
 
   const [tool, setTool] = useState<CanvasTool>("pen");
   const [colorSlot, setColorSlot] = useState(0);
-  const [sizeStep, setSizeStep] = useState(1);
+  const [sizeStep, setSizeStepState] = useState(DEFAULT_PEN_STEP);
+  const setSizeStep = useCallback((i: number) => {
+    setSizeStepState(i);
+    try {
+      window.localStorage.setItem(PEN_SIZE_KEY, String(i));
+    } catch {
+      /* not remembered */
+    }
+  }, []);
   const [penOnly, setPenOnly] = useState(true);
 
   const [view, setViewState] = useState<View>(initialView);
@@ -74,6 +118,11 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const [pageIds, setPageIds] = useState<Array<string | undefined>>([]);
   const [dearGod, setDearGodOn] = useState(false);
   const { focus, setFocus } = useFocusMode();
+  const [viewport, setViewport] = useState<Viewport | null>(null);
+  const [locked, setLockedState] = useState(false);
+  const [freeRotate, setFreeRotate] = useState(false);
+  const viewportRef = useRef<Viewport | null>(null);
+  const freeRotateRef = useRef(false);
 
   const storeRef = useRef<NotesStore | null>(null);
   const pagesRef = useRef<Pages>([]);
@@ -141,6 +190,18 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
+        const saved = loadView(noteId);
+        viewportRef.current = saved.viewport;
+        freeRotateRef.current = saved.rotate;
+        setViewport(saved.viewport);
+        setFreeRotate(saved.rotate);
+        setLockedState(loadLock());
+        try {
+          const step = Number(window.localStorage.getItem(PEN_SIZE_KEY));
+          if (Number.isInteger(step) && step >= 0 && step < PEN_SIZES.length) setSizeStepState(step);
+        } catch {
+          /* default size */
+        }
         setDearGodOn(n.type === "journal" && getDearGod(noteId));
         setNote(n);
         setTitle(n.title);
@@ -174,8 +235,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           note_id: id,
           index: i,
           strokes,
-          width: PAGE_WIDTH,
-          height: PAGE_HEIGHT,
+          ...(noteRef.current?.type === "freeform" ? freeformPageSize(strokes) : { width: PAGE_WIDTH, height: PAGE_HEIGHT }),
         });
         const isNew = pageIdsRef.current[i] !== saved.id;
         pageIdsRef.current[i] = saved.id;
@@ -254,7 +314,16 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         const pageId = pageIdsRef.current[index];
         if (!pageId) throw new Error("Could not save the page before reading it");
 
-        const rendered = await renderPageForAI(strokes, PAGE_WIDTH, PAGE_HEIGHT);
+        // A freeform canvas has no page edge: send the written region, scaled to the AI limits.
+        let region: AiRegion | null = null;
+        let rendered: { image: string; width: number; height: number };
+        if (n.type === "freeform") {
+          const r = await renderFreeformForAI(strokes);
+          region = r.region;
+          rendered = r;
+        } else {
+          rendered = await renderPageForAI(strokes, PAGE_WIDTH, PAGE_HEIGHT);
+        }
         const existingTags = (await kstore.listTags()).map((t) => t.name);
         const res = await getReader()({
           image: rendered.image,
@@ -270,7 +339,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           return;
         }
         const old = (await kstore.listBlocks(noteIdRef.current)).filter((b) => b.page_id === pageId);
-        const saved = await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, res.blocks));
+        // Boxes come back in the rendered image's pixels; map them to canvas units before saving.
+        const found = region ? res.blocks.map((b) => ({ ...b, bbox: bboxToWorld(b.bbox, region) })) : res.blocks;
+        const saved = await kstore.replacePageBlocks(noteIdRef.current, pageId, matchBlocks(old, found));
         await knRef.current.syncVerseRefs(saved);
         await knRef.current.reload();
         showToast("info", `Converted to text · ${res.blocks.length} ${res.blocks.length === 1 ? "paragraph" : "paragraphs"}`);
@@ -453,14 +524,41 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     scheduleSave();
   }, [scheduleSave]);
 
-  const addPage = useCallback(() => {
-    setHist((h) => {
-      if (!h) return h;
-      savedRef.current[h.present.length] = undefined;
-      return replacePresent(h, [...h.present, []]);
-    });
-    scheduleSave();
-  }, [scheduleSave]);
+  const addPage = useCallback(
+    (api?: ViewApi) => {
+      const index = pagesRef.current.length;
+      setHist((h) => {
+        if (!h) return h;
+        savedRef.current[h.present.length] = undefined;
+        return replacePresent(h, [...h.present, []]);
+      });
+      scheduleSave();
+      // Bring the new page into view once it has been laid out.
+      if (api) setTimeout(() => api.goToPage(index), 60);
+    },
+    [scheduleSave],
+  );
+
+  const onViewportChange = useCallback((v: Viewport) => {
+    viewportRef.current = v;
+    setViewport(v);
+    saveView(noteIdRef.current, v, freeRotateRef.current);
+  }, []);
+
+  const onAllowRotate = useCallback((on: boolean) => {
+    freeRotateRef.current = on;
+    setFreeRotate(on);
+    saveView(noteIdRef.current, viewportRef.current, on);
+  }, []);
+
+  const setLocked = useCallback((on: boolean) => {
+    setLockedState(on);
+    try {
+      window.localStorage.setItem(LOCK_KEY, on ? "1" : "0");
+    } catch {
+      /* the lock still applies for this visit */
+    }
+  }, []);
 
   const onTitle = (value: string) => {
     setTitle(value);
@@ -519,6 +617,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     return `${pi + 1}.${n + 1}`;
   };
   const reading = readingPage !== null;
+  const freeform = note.type === "freeform";
   const currentHasInk = (pages[Math.min(currentPage, pages.length - 1)] ?? []).length > 0;
 
   const segBase = "flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium md:px-3.5 md:text-sm";
@@ -681,62 +780,60 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             Exit focus
           </button>
         )}
-        <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller" onScroll={onScrollPages}>
-          {view === "ink" ? (
-            <div className={`mx-auto w-full px-3 pb-28 pt-3 ${focus ? "max-w-[860px]" : "max-w-[1100px]"}`}>
-              {pages.map((strokes, i) => (
-                <div key={i}>
-                {note.type === "journal" && i > 0 && (
-                  <div role="separator" aria-label={`Page ${i + 1}`} className="flex items-center gap-3 pb-3 pt-1 text-xs text-[#9A9A9A]">
-                    <span className="h-px flex-1 bg-[#1A1A1A]" />
-                    Page {i + 1}
-                    <span className="h-px flex-1 bg-[#1A1A1A]" />
-                  </div>
+        {view === "ink" ? (
+          <ViewportCanvas
+            mode={freeform ? "freeform" : "pages"}
+            pages={freeform ? pages.slice(0, 1) : pages}
+            onChange={commitPage}
+            paper={note.paper}
+            pattern={note.pattern}
+            tool={tool}
+            color={color}
+            size={size}
+            penOnly={penOnly}
+            viewport={viewport}
+            onViewportChange={onViewportChange}
+            allowRotate={freeform ? freeRotate : true}
+            locked={locked}
+            maxPageWidth={focus ? 860 : 1100}
+            pageLabels={note.type === "journal"}
+            onActivePage={(i) => {
+              currentPageRef.current = i;
+              setCurrentPage(i);
+            }}
+            renderPageOverlay={(i) => (
+              <>
+                {showAreas && (
+                  <AreasOverlay blocks={pageBlocks(i)} paper={note.paper} selectedId={selectedId} onOpen={setSelectedId} />
                 )}
-                <div
-                  className="relative mb-4 overflow-hidden rounded-2xl"
-                  style={{ containerType: "inline-size" }}
-                  data-testid={`page-${i}`}
-                  data-page-index={i}
-                >
-                  <InkCanvas
-                    paper={note.paper}
-                    pattern={note.pattern}
-                    strokes={strokes}
-                    onChange={(s) => commitPage(i, s)}
-                    tool={tool}
-                    color={color}
-                    size={size}
-                    penOnly={penOnly}
-                  />
-                  {showAreas && (
-                    <AreasOverlay blocks={pageBlocks(i)} paper={note.paper} selectedId={selectedId} onOpen={setSelectedId} />
-                  )}
-                  {i === 0 && dearGod && (
-                    <span
-                      aria-hidden="true"
-                      data-testid="dear-god"
-                      className="pointer-events-none absolute font-hand leading-none"
-                      style={{ left: "7%", top: "2.4%", fontSize: "5.5cqw", color: PAPERS[note.paper].ink, opacity: 0.4 }}
-                    >
-                      Dear God,
-                    </span>
-                  )}
-                </div>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={addPage}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#2A2A2A] text-sm font-medium text-[#BDBDBD] hover:bg-[#0A0A0A] hover:text-white"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-                Add page
-              </button>
-            </div>
-          ) : (
+                {i === 0 && dearGod && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="dear-god"
+                    className="pointer-events-none absolute font-hand leading-none"
+                    style={{ left: "7%", top: "2.4%", fontSize: "5.5cqw", color: PAPERS[note.paper].ink, opacity: 0.4 }}
+                  >
+                    Dear God,
+                  </span>
+                )}
+              </>
+            )}
+            hud={(info) => (
+              <ViewHud
+                info={info}
+                mode={freeform ? "freeform" : "pages"}
+                paper={note.paper}
+                locked={locked}
+                onLocked={setLocked}
+                allowRotate={freeform ? freeRotate : true}
+                onAllowRotate={onAllowRotate}
+                onAddPage={freeform ? undefined : () => addPage(info.api)}
+                strokes={pages[0]}
+              />
+            )}
+          />
+        ) : (
+        <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller" onScroll={onScrollPages}>
             <div className="mx-auto w-full max-w-[900px] px-3 pb-12 pt-3">
               <p className="m-0 px-1 pb-3 text-[13px] text-[#9A9A9A]">
                 Edit any paragraph. Tap the tag button on a paragraph to tag or link it.
@@ -762,8 +859,8 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                 onReadPage={(i) => void readPageAt(i)}
               />
             </div>
-          )}
         </div>
+        )}
 
         {view === "ink" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
