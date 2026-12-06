@@ -1,6 +1,6 @@
 // Client side of the handwriting reader: POSTs to the server route with the Supabase access token.
 import { getSupabase } from "@/lib/supabase/client";
-import type { ReadPageError, ReadPageRequest, ReadPageResponse } from "./types";
+import type { AskRequest, AskResponse, ReadPageError, ReadPageRequest, ReadPageResponse } from "./types";
 
 export class AiError extends Error {
   code: ReadPageError["code"] | "network";
@@ -18,6 +18,14 @@ const FRIENDLY: Record<string, string> = {
   ai_unavailable: "Handwriting reading is not available right now",
   ai_error: "Reading failed. Try again",
   network: "Could not reach the server. Check your connection",
+};
+
+const ASK_FRIENDLY: Record<string, string> = {
+  ...FRIENDLY,
+  unauthorized: "Unlock Inkbrain to ask your notes",
+  bad_request: "That question could not be sent",
+  ai_unavailable: "Asking your notes is not available right now",
+  ai_error: "Could not get an answer. Try again",
 };
 
 export async function readPage(req: ReadPageRequest): Promise<ReadPageResponse> {
@@ -52,5 +60,41 @@ export async function readPage(req: ReadPageRequest): Promise<ReadPageResponse> 
     return (await res.json()) as ReadPageResponse;
   } catch {
     throw new AiError("ai_error", FRIENDLY.ai_error);
+  }
+}
+
+/** Ask a question about the user's notes. Needs sign-in; the server searches the notes (or uses req.sources). */
+export async function askNotes(req: AskRequest): Promise<AskResponse> {
+  const auth = getSupabase()?.auth;
+  const { data } = (await auth?.getSession()) ?? { data: { session: null } };
+  const token = data.session?.access_token;
+  if (!token) throw new AiError("unauthorized", ASK_FRIENDLY.unauthorized);
+
+  const base = process.env.NEXT_PUBLIC_API_BASE ?? "";
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(req),
+    });
+  } catch {
+    throw new AiError("network", ASK_FRIENDLY.network);
+  }
+
+  if (!res.ok) {
+    let code: string = res.status === 401 ? "unauthorized" : res.status === 429 ? "rate_limited" : "ai_error";
+    try {
+      const j = (await res.json()) as Partial<ReadPageError>;
+      if (j.code && j.code in ASK_FRIENDLY) code = j.code;
+    } catch {
+      // non-JSON error body: keep the status-derived code
+    }
+    throw new AiError(code as AiError["code"], ASK_FRIENDLY[code] ?? ASK_FRIENDLY.ai_error);
+  }
+  try {
+    return (await res.json()) as AskResponse;
+  } catch {
+    throw new AiError("ai_error", ASK_FRIENDLY.ai_error);
   }
 }

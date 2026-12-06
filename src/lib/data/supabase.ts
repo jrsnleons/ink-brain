@@ -14,6 +14,8 @@ import {
   type Prayer,
   type PrayerStatus,
   type PrayerStore,
+  type SearchHit,
+  type SearchStore,
   type Settings,
   type Tag,
   type TaggedBlock,
@@ -67,7 +69,7 @@ function fail(error: { message: string } | null): asserts error is null {
 }
 
 /** Supabase-backed store. Rows are scoped to the signed-in user by RLS. */
-export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore {
+export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore {
   readonly kind = "supabase" as const;
 
   constructor(private db: SupabaseClient) {}
@@ -365,6 +367,32 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore {
     const { data, error } = await q;
     fail(error);
     return (data ?? []) as Note[];
+  }
+
+  async search(query: string, opts?: { limit?: number; type?: NoteType }): Promise<SearchHit[]> {
+    if (!query.trim()) return [];
+    const { data, error } = await this.db.rpc("search_notes", {
+      q: query,
+      max_results: opts?.limit ?? 30,
+      note_type: opts?.type ?? null,
+    });
+    fail(error);
+    type Row = Omit<SearchHit, "video_time_s" | "kind" | "note_type"> & {
+      kind: string;
+      note_type: string;
+      video_time_s: number | string | null;
+    };
+    return ((data ?? []) as unknown as Row[]).map((r) => ({
+      kind: r.kind === "note" ? "note" : "block",
+      note_id: r.note_id,
+      note_title: r.note_title,
+      note_type: r.note_type as NoteType,
+      block_id: r.block_id,
+      snippet: r.snippet,
+      video_time_s: r.video_time_s === null ? null : Number(r.video_time_s),
+      updated_at: r.updated_at,
+      rank: Number(r.rank),
+    }));
   }
 
   async getSettings(): Promise<Settings> {

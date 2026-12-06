@@ -13,7 +13,10 @@ import {
   type Prayer,
   type PrayerStatus,
   type PrayerStore,
+  type SearchHit,
+  type SearchStore,
   type Settings,
+  type NoteType,
   type Tag,
   type TaggedBlock,
   type VerseRef,
@@ -28,6 +31,7 @@ import {
   sortPrayers,
   validateVerseRef,
 } from "./prayerUtil";
+import { matchText, queryTerms } from "./searchUtil";
 
 type Stores = {
   notebooks: UseStore;
@@ -46,7 +50,7 @@ type BlockTag = { block_id: string; tag_id: string };
 const now = () => new Date().toISOString();
 
 /** On-device store backed by IndexedDB (one object store per entity). */
-export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore {
+export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore {
   readonly kind = "local" as const;
   private stores: Stores | null = null;
 
@@ -345,6 +349,53 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore {
     const q = query.trim().toLowerCase();
     const notes = await this.listNotes();
     return notes.filter((n) => !q || n.title.toLowerCase().includes(q)).slice(0, limit);
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 4: search (client-side, same rules as the Postgres search_notes function)
+  // -------------------------------------------------------------------------
+  async search(query: string, opts?: { limit?: number; type?: NoteType }): Promise<SearchHit[]> {
+    const terms = queryTerms(query);
+    if (terms.length === 0) return [];
+    const [notes, blocks] = await Promise.all([this.listNotes(), values<Block>(this.s().blocks)]);
+    const byId = new Map(notes.filter((n) => !opts?.type || n.type === opts.type).map((n) => [n.id, n]));
+    const hits: SearchHit[] = [];
+
+    for (const n of byId.values()) {
+      const text = n.title.trim() ? n.title : (n.video_url ?? "");
+      const m = matchText(text, terms) ?? matchText(`${n.title} ${n.video_url ?? ""}`, terms);
+      if (!m) continue;
+      hits.push({
+        kind: "note",
+        note_id: n.id,
+        note_title: n.title,
+        note_type: n.type,
+        block_id: null,
+        snippet: m.snippet,
+        video_time_s: null,
+        updated_at: n.updated_at,
+        rank: 2 + Math.min(m.hits, 5) * 0.1,
+      });
+    }
+    for (const b of blocks) {
+      const n = byId.get(b.note_id);
+      if (!n || !b.text) continue;
+      const m = matchText(b.text, terms);
+      if (!m) continue;
+      hits.push({
+        kind: "block",
+        note_id: n.id,
+        note_title: n.title,
+        note_type: n.type,
+        block_id: b.id,
+        snippet: m.snippet,
+        video_time_s: b.video_time_s ?? null,
+        updated_at: n.updated_at,
+        rank: 1 + Math.min(m.hits, 5) * 0.1,
+      });
+    }
+    hits.sort((a, b) => b.rank - a.rank || (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
+    return hits.slice(0, Math.max(1, Math.min(opts?.limit ?? 30, 100)));
   }
 
   async getSettings(): Promise<Settings> {
