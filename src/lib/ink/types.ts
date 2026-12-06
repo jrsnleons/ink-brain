@@ -12,7 +12,13 @@ export type Stroke = {
   /** Base width in page units before pressure is applied. */
   size: number;
   points: InkPoint[];
+  /** Watch & write: video position (seconds) when the stroke began. */
+  video_time_s?: number;
 };
+
+/** How the page is shown on screen: pan (page units), zoom and rotation (degrees). Never changes stroke data. */
+export type Viewport = { x: number; y: number; scale: number; rotation: number };
+export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, scale: 1, rotation: 0 };
 
 /** Default page size in page units (A5-ish portrait). */
 export const PAGE_WIDTH = 1000;

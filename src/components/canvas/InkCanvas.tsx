@@ -20,6 +20,8 @@ export interface InkCanvasProps {
   size?: number;
   /** Palm rejection: when true, finger touches never draw (they scroll instead). */
   penOnly: boolean;
+  /** Extra fields stamped on each new stroke when it starts (e.g. watch & write video time). */
+  strokeMeta?: () => Partial<Pick<Stroke, "video_time_s">>;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
@@ -35,6 +37,7 @@ interface Active {
   changed: boolean;
   lastX: number;
   lastY: number;
+  meta: Partial<Pick<Stroke, "video_time_s">>;
 }
 
 interface Pan {
@@ -236,6 +239,7 @@ export function InkCanvas(props: InkCanvasProps) {
       changed: false,
       lastX: x,
       lastY: y,
+      meta: mode === "eraser" ? {} : (p.strokeMeta?.() ?? {}),
     };
     if (mode === "eraser") eraseTo(activeRef.current, x, y);
     schedule();
@@ -311,6 +315,7 @@ export function InkCanvas(props: InkCanvasProps) {
         color: strokeColor(a.mode, p),
         size: strokeSize(a.mode, p),
         points: simplifyPoints(a.points, 0.5),
+        ...a.meta,
       };
       const ctx = prepare(inkRef.current);
       if (ctx) drawStroke(ctx, stroke, { paper: p.paper });

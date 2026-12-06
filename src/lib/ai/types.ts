@@ -28,3 +28,18 @@ export type ReadBlock = {
 export type ReadPageResponse = { blocks: ReadBlock[]; model: string };
 
 export type ReadPageError = { error: string; code: "unauthorized" | "bad_request" | "rate_limited" | "ai_unavailable" | "ai_error" };
+
+// Phase 4: POST {API_BASE}/api/ask — answer a question from the user's own notes.
+export type AskSource = { id: string; note_id: string; note_title: string; block_id: string | null; text: string };
+export type AskRequest = {
+  question: string;
+  /** Paragraphs the client already found (local mode). The server ignores this when it can search Supabase itself. */
+  sources?: AskSource[];
+};
+export type AskResponse = {
+  answer: string;
+  /** ids of sources the answer relies on, in order of first use. */
+  cited: string[];
+  sources: AskSource[];
+  model: string;
+};

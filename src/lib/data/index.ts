@@ -32,3 +32,10 @@ export function getKnowledgeStore(): KnowledgeStore {
 export function getPrayerStore(): PrayerStore {
   return getStore() as NotesStore & PrayerStore;
 }
+
+import type { SearchStore } from "./types";
+
+/** Contract stub: the phase 4 search task implements SearchStore on both stores. */
+export function getSearchStore(): SearchStore {
+  throw new Error("getSearchStore not implemented yet");
+}
