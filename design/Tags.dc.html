@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tags</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #6D4FC2;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: {{t.bg}}; color: {{t.text}}; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="tags" theme="{{themeName}}" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; padding: 28px 36px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: flex-end; gap: 16px">
+<h1 style="margin: 0; flex: 1; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 32px">Tags</h1>
+<span style="font-size: 13px; color: {{t.muted}}">Tag any paragraph or item, by hand (#word) or by tapping</span>
+</div>
+<div style="flex: 1; min-height: 0; display: flex; gap: 24px">
+
+<div style="width: 230px; flex-shrink: 0; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding-bottom: 24px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}; padding: 0 10px 4px">{{g.name}}</span>
+<sc-for list="{{g.tags}}" as="x" hint-placeholder-count="3">
+<button onClick="{{x.pick}}" aria-pressed="{{x.pressed}}" style="display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; background: {{x.bg}}; border: 1px solid {{x.border}}">
+<span style="width: 10px; height: 10px; border-radius: 5px; background: {{x.fg}}"></span>
+<span style="flex: 1; font-size: 14px; font-weight: 500">#{{x.name}}</span>
+<span style="font-size: 12px; color: {{t.muted}}">{{x.count}}</span>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 26px; font-weight: 600; color: {{cur.fg}}">#{{cur.name}}</h2>
+<span style="font-size: 13px; color: {{t.muted}}">{{cur.count}} paragraphs in {{cur.notes}} notes</span>
+</div>
+<sc-for list="{{items}}" as="b" hint-placeholder-count="4">
+<a href="{{b.href}}" style="display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border-radius: 14px; background: {{t.page}}; border: 1px solid {{t.border}}">
+<span style="display: flex; gap: 8px; font-size: 12px; color: {{t.muted}}"><span style="font-weight: 600; color: {{t.text}}">{{b.note}}</span>{{b.date}}</span>
+<span style="font-family: Caveat, cursive; font-size: 26px; line-height: 32px; color: {{t.ink}}">{{b.text}}</span>
+<span style="display: flex; gap: 6px; flex-wrap: wrap">
+<sc-for list="{{b.tags}}" as="c" hint-placeholder-count="2">
+<span style="font-size: 12px; font-weight: 500; line-height: 22px; padding: 0 9px; border-radius: 11px; color: {{c.fg}}; background: {{c.bg}}">#{{c.name}}</span>
+</sc-for>
+</span>
+</a>
+</sc-for>
+</div>
+
+<aside style="width: 270px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; padding-bottom: 24px">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: {{t.panel}}; border: 1px solid {{t.border}}">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Often together with</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<sc-for list="{{related}}" as="c" hint-placeholder-count="3">
+<button onClick="{{c.pick}}" style="height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 500; color: {{c.fg}}; background: {{c.bg}}">#{{c.name}} · {{c.n}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: {{t.panel}}; border: 1px solid {{t.border}}">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Where it shows up</span>
+<sc-for list="{{where}}" as="w" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 5px">
+<span style="display: flex; font-size: 13px"><span style="flex: 1">{{w.name}}</span><span style="color: {{t.muted}}">{{w.n}}</span></span>
+<span style="height: 6px; border-radius: 3px; background: {{t.raised}}; display: flex"><span style="width: {{w.pct}}%; border-radius: 3px; background: {{cur.fg}}"></span></span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 16px; border: 1px dashed {{t.border}}">
+<span style="font-size: 14px; font-weight: 600">Tag by hand</span>
+<span style="font-size: 13px; line-height: 20px; color: {{t.muted}}">Write <span style="font-family: Caveat, cursive; font-size: 20px; color: {{t.ink}}">#{{cur.name}}</span> anywhere on a page, or circle a word. It becomes a tag when your writing is read.</span>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+var THEMES = {
+  paper: { bg: '#F4F3EF', page: '#FFFFFF', panel: '#FAF9F6', raised: '#ECEAE4', border: '#E0DDD5', text: '#1F1E1B', muted: '#69655C', ink: '#1E2B47', accent: '#6D4FC2', dark: false },
+  sepia: { bg: '#EAE0CB', page: '#F5EDDC', panel: '#F0E7D3', raised: '#E2D6BD', border: '#D6C8AC', text: '#2E2418', muted: '#665640', ink: '#3B2A18', accent: '#9A4F22', dark: false },
+  dark: { bg: '#000000', page: '#0A0A0A', panel: '#0A0A0A', raised: '#161616', border: '#1F1F1F', text: '#EDEDED', muted: '#9A9A9A', ink: '#ECE6D6', accent: '#A78BFA', dark: true }
+};
+var TAGS = { prayer: ['#6D4FC2', '#B9A2FF'], gratitude: ['#87570B', '#F2C46B'], trust: ['#276A44', '#86D9A8'], sermon: ['#1A5F92', '#8CC4F2'], verse: ['#276A44', '#86D9A8'], rest: ['#0C625C', '#6FD6CB'], family: ['#962E6F', '#F49AD0'], worry: ['#A23328', '#F59A8E'], school: ['#4B5563', '#C3C8D0'], excerpt: ['#7A4F0F', '#E8B871'] };
+var GROUPS = [['Faith', ['prayer', 'gratitude', 'trust', 'sermon', 'verse', 'rest']], ['Life', ['family', 'worry', 'school']], ['Saved', ['excerpt']]];
+var BLOCKS = [
+  { note: 'Dear God — Saturday night', book: 'Prayer journal', date: 'Dec 6', href: 'Journal.dc.html', text: "Dear God, tonight I'm tired but thankful. Thank You for carrying me through this week.", tags: ['gratitude', 'prayer'] },
+  { note: 'Dear God — Saturday night', book: 'Prayer journal', date: 'Dec 6', href: 'Journal.dc.html', text: "Please guide the doctors' hands and give Mom peace.", tags: ['family', 'worry', 'prayer'] },
+  { note: 'Dear God — Saturday night', book: 'Prayer journal', date: 'Dec 6', href: 'Journal.dc.html', text: "Help me trust You with school too. I don't have to carry everything alone.", tags: ['school', 'trust', 'prayer'] },
+  { note: 'Be still — Psalm 46', book: 'Sermon notes', date: 'Nov 30', href: 'Freeform.dc.html', text: "Stillness isn't doing nothing. It's trusting.", tags: ['sermon', 'trust'] },
+  { note: 'Be still — Psalm 46', book: 'Sermon notes', date: 'Nov 30', href: 'Freeform.dc.html', text: '“Be still” = let go, stop striving (v. 10)', tags: ['sermon', 'rest', 'verse'] },
+  { note: 'Saved: on rest and striving', book: 'Web excerpts', date: 'Nov 29', href: 'Search.dc.html', text: 'Rest is not the reward after the work. It is the place we work from.', tags: ['excerpt', 'rest'] },
+  { note: 'Dear God — thankful list', book: 'Prayer journal', date: 'Nov 25', href: 'Journal.dc.html', text: 'Thank You for Dad finding work, and for good friends at church.', tags: ['gratitude', 'family', 'prayer'] },
+  { note: 'Dear God — before exams', book: 'Prayer journal', date: 'Nov 22', href: 'Journal.dc.html', text: "I couldn't be still today. My mind kept racing. Give me peace and focus.", tags: ['worry', 'school', 'prayer'] },
+  { note: 'Rest for the weary', book: 'Sermon notes', date: 'Oct 26', href: 'Freeform.dc.html', text: '“Come unto me, all ye that labour” (Matt 11:28). He gives rest, not more weight.', tags: ['sermon', 'rest', 'verse'] },
+  { note: 'Quick note', book: 'Quick notes', date: 'Oct 20', href: 'Main.dc.html', text: 'Gratitude before complaints: 3 things every morning.', tags: ['gratitude'] }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tag: 'prayer' }; }
+  renderVals() {
+    var self = this, sel = this.state.tag;
+    var name = 'dark';
+    var t = THEMES[name];
+    var col = function (n) { return (TAGS[n] || ['#555555', '#BBBBBB'])[t.dark ? 1 : 0]; };
+    var chip = function (n) { var c = col(n); return { name: n, fg: c, bg: c + '1F' }; };
+    var count = function (n) { return BLOCKS.filter(function (b) { return b.tags.indexOf(n) >= 0; }).length; };
+    var hits = BLOCKS.filter(function (b) { return b.tags.indexOf(sel) >= 0; });
+    var notes = {}, books = {}, rel = {};
+    hits.forEach(function (b) {
+      notes[b.note] = 1; books[b.book] = (books[b.book] || 0) + 1;
+      b.tags.forEach(function (x) { if (x !== sel) rel[x] = (rel[x] || 0) + 1; });
+    });
+    return {
+      t: t, themeName: name,
+      groups: GROUPS.map(function (g) {
+        return { name: g[0], tags: g[1].map(function (n) {
+          var on = n === sel, c = col(n);
+          return { name: n, fg: c, count: count(n), pressed: on ? 'true' : 'false', bg: on ? c + '1F' : 'transparent', border: on ? c + '66' : 'transparent',
+            pick: function () { self.setState({ tag: n }); } };
+        }) };
+      }),
+      cur: { name: sel, fg: col(sel), count: hits.length, notes: Object.keys(notes).length },
+      items: hits.map(function (b) { return Object.assign({}, b, { tags: b.tags.map(chip) }); }),
+      related: Object.keys(rel).sort(function (a, b) { return rel[b] - rel[a]; }).map(function (n) {
+        return Object.assign(chip(n), { n: rel[n], pick: function () { self.setState({ tag: n }); } });
+      }),
+      where: Object.keys(books).map(function (k) { return { name: k, n: books[k], pct: Math.round(books[k] / hits.length * 100) }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

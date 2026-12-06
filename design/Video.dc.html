@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watch and write</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="video" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 68px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 24px; border-bottom: 1px solid #1A1A1A">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 23px">Be still — Psalm 46 · notes</h1>
+<span style="font-size: 12px; color: #9A9A9A">Watching: Sunday livestream · YouTube · [Church channel]</span>
+</div>
+<sc-if value="{{hidden}}" hint-placeholder-val="{{ false }}">
+<button onClick="{{showPlayer}}" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: #A78BFA; color: #0A0A0A; font-size: 14px; font-weight: 600">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="m10 9 5 3-5 3z"></path></svg>Show video</button>
+</sc-if>
+<a href="Freeform.dc.html" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #1F1F1F; font-size: 14px; font-weight: 500">Open sermon canvas</a>
+</header>
+
+<div style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #141414">
+<button aria-label="Pen" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #1C1C1C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg></button>
+<button aria-label="Highlighter" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 6-6 4 4-6 6"></path><path d="M9 11 5 15v4h4l4-4"></path></svg></button>
+<button aria-label="Eraser" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4-4 11-11 6 6-8 9z"></path><path d="M7 21h13"></path></svg></button>
+<span style="width: 1px; height: 20px; background: #1F1F1F; margin: 0 8px"></span>
+<span style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 15px; background: #161616; font-size: 12px; color: #CFCFCF">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2"></path></svg>Each line gets the video time you wrote it</span>
+<div role="group" aria-label="Paper colour" style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+<span style="font-size: 12px; color: #9A9A9A">Paper</span>
+<sc-for list="{{papers}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-label="{{o.label}}" aria-pressed="{{o.pressed}}" style="width: 28px; height: 28px; border-radius: 14px; background: {{o.swatch}}; border: 2px solid {{o.ring}}; box-shadow: inset 0 0 0 1px #3A3A3A"></button>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1; min-height: 0; position: relative">
+<div style="position: absolute; inset: 0; overflow: auto; background-color: {{p.page}}; background-image: repeating-linear-gradient(to bottom, transparent 0 43px, {{p.rule}} 43px 44px); padding: 12px 0 120px">
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="8">
+<div style="display: flex; align-items: flex-start; min-height: 44px">
+<span style="width: 72px; flex-shrink: 0; padding-top: 15px; text-align: right; font-size: 12px; font-weight: 500; color: {{p.muted}}; font-variant-numeric: tabular-nums">{{n.time}}</span>
+<span style="width: 1px; align-self: stretch; background: {{p.margin}}; margin: 0 18px"></span>
+<span style="flex: 1; min-width: 0; padding-right: 32px; font-family: Caveat, cursive; font-size: 30px; line-height: 44px; color: {{p.ink}}">{{n.text}}
+<sc-if value="{{n.hasVerse}}" hint-placeholder-val="{{ false }}"><span style="font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; line-height: 22px; padding: 0 8px; margin-left: 8px; border-radius: 11px; color: {{p.accent}}; border: 1px solid {{p.accent}}; vertical-align: middle">{{n.verse}}</span></sc-if>
+</span>
+</div>
+</sc-for>
+<div style="display: flex; align-items: flex-start; min-height: 44px">
+<span style="width: 72px; flex-shrink: 0; padding-top: 15px; text-align: right; font-size: 12px; font-weight: 700; color: {{p.accent}}; font-variant-numeric: tabular-nums">{{curTime}}</span>
+<span style="width: 1px; align-self: stretch; background: {{p.margin}}; margin: 0 18px"></span>
+<span style="font-family: Caveat, cursive; font-size: 30px; line-height: 44px; color: {{p.ink}}; opacity: 0.4">|</span>
+</div>
+</div>
+
+<sc-if value="{{showFull}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; top: {{pos.top}}; right: {{pos.right}}; bottom: {{pos.bottom}}; left: {{pos.left}}; width: {{size.w}}px; border-radius: 16px; overflow: hidden; background: #0A0A0A; box-shadow: 0 0 0 1px #2A2A2A, 0 18px 40px #00000099">
+<div style="position: relative; height: {{size.h}}px; background: #141414; display: flex; align-items: center; justify-content: center">
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width: 52px; height: 52px; border-radius: 26px; background: #FFFFFFEE; color: #000000; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{playing}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+<sc-if value="{{paused}}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></sc-if>
+</button>
+<span style="position: absolute; left: 12px; right: 12px; bottom: 12px; text-align: center; font-size: 13px; line-height: 18px; color: #FFFFFF"><span style="background: #000000B3; padding: 2px 6px; border-radius: 4px">In verse ten, ‘be still’ really means: let go.</span></span>
+</div>
+<div style="height: 4px; background: #333333; display: flex"><span style="width: 49%; background: #A78BFA"></span></div>
+<div style="display: flex; align-items: center; gap: 2px; padding: 6px 8px">
+<span aria-hidden="true" style="width: 22px; display: flex; justify-content: center; color: #6A6A6A; cursor: grab"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg></span>
+<button aria-label="Back 10 seconds" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #1F1F1F">
+<sc-if value="{{playing}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+<sc-if value="{{paused}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></sc-if>
+</button>
+<button aria-label="Forward 10 seconds" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg></button>
+<span style="font-size: 12px; color: #CFCFCF; font-variant-numeric: tabular-nums; padding: 0 6px">{{curTime}} / 48:10</span>
+<span style="flex: 1"></span>
+<button onClick="{{toggleSize}}" aria-label="{{sizeLabel}}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #CFCFCF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg></button>
+<button onClick="{{moveCorner}}" aria-label="Move to another corner" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #CFCFCF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"></path></svg></button>
+<button onClick="{{collapse}}" aria-label="Shrink to mini bar" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #CFCFCF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showMini}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; top: {{pos.top}}; right: {{pos.right}}; bottom: {{pos.bottom}}; left: {{pos.left}}; width: 320px; height: 56px; box-sizing: border-box; border-radius: 28px; background: #0A0A0A; box-shadow: 0 0 0 1px #2A2A2A, 0 12px 30px #00000099; display: flex; align-items: center; gap: 8px; padding: 0 8px">
+<button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 20px; background: #A78BFA; color: #0A0A0A; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{playing}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+<sc-if value="{{paused}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></sc-if>
+</button>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Sunday livestream — Be still</span>
+<span style="font-size: 11px; color: #9A9A9A">{{curTime}} / 48:10 · audio keeps playing</span>
+</span>
+<button onClick="{{expand}}" aria-label="Show video" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 20px; color: #CFCFCF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect></svg></button>
+<button onClick="{{hide}}" aria-label="Close video" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 20px; color: #CFCFCF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"></path></svg></button>
+</div>
+</sc-if>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"enum","options":["sepia","white","black"],"default":"white"},"$preview":{"width":1280,"height":800}}'>
+var PAPERS = {
+  sepia: { page: '#F3E9D2', ink: '#3B2A18', muted: '#7A6850', rule: '#E0D0B0', margin: '#D9A88A', accent: '#8A4A1F' },
+  white: { page: '#FFFFFF', ink: '#1E2B47', muted: '#77736A', rule: '#E6E2D8', margin: '#F0B4B4', accent: '#6D4FC2' },
+  black: { page: '#0B0B0C', ink: '#ECE6D6', muted: '#8A8A8A', rule: '#1F1F23', margin: '#4A2A2E', accent: '#B9A2FF' }
+};
+var SWATCH = { sepia: '#EBDDBF', white: '#FFFFFF', black: '#0B0B0C' };
+var NOTES = [
+  { time: '9:30', text: 'Read Psalm 46 together' },
+  { time: '12:04', text: "Stillness isn't doing nothing. It's trusting." },
+  { time: '14:20', text: 'Elijah heard God in the still small voice, not the wind or fire', verse: '1 Kings 19:12' },
+  { time: '23:41', text: '“Be still” = let go, stop striving', verse: 'Psalm 46:10' },
+  { time: '27:05', text: 'Striving = trying to control what only God controls' },
+  { time: '35:10', text: 'God is a refuge: present help, not far away', verse: 'Psalm 46:1' },
+  { time: '41:30', text: 'Question: what am I striving for right now?' },
+  { time: '44:00', text: 'Apply: 10 min of silence before journaling' }
+];
+var CORNERS = [
+  { top: '20px', right: '24px', bottom: 'auto', left: 'auto' },
+  { top: 'auto', right: '24px', bottom: '20px', left: 'auto' },
+  { top: 'auto', right: 'auto', bottom: '20px', left: '24px' }
+];
+var SIZES = [{ w: 340, h: 191 }, { w: 480, h: 270 }];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { paper: null, playing: true, corner: 0, size: 0, view: 'full' }; }
+  renderVals() {
+    var self = this, s = this.state;
+    var pk = s.paper || this.props.paper || 'white';
+    return {
+      p: PAPERS[pk],
+      papers: ['sepia', 'white', 'black'].map(function (k) {
+        return { swatch: SWATCH[k], ring: k === pk ? '#A78BFA' : 'transparent', pressed: k === pk ? 'true' : 'false',
+          label: k.charAt(0).toUpperCase() + k.slice(1) + ' paper', pick: function () { self.setState({ paper: k }); } };
+      }),
+      notes: NOTES.map(function (n) { return { time: n.time, text: n.text, hasVerse: !!n.verse, verse: n.verse || '' }; }),
+      curTime: '45:12',
+      playing: s.playing, paused: !s.playing, playLabel: s.playing ? 'Pause' : 'Play',
+      togglePlay: function () { self.setState({ playing: !s.playing }); },
+      pos: CORNERS[s.corner], size: SIZES[s.size], sizeLabel: s.size ? 'Make video smaller' : 'Make video bigger',
+      toggleSize: function () { self.setState({ size: s.size ? 0 : 1 }); },
+      moveCorner: function () { self.setState({ corner: (s.corner + 1) % CORNERS.length }); },
+      showFull: s.view === 'full', showMini: s.view === 'mini', hidden: s.view === 'hidden',
+      collapse: function () { self.setState({ view: 'mini' }); },
+      expand: function () { self.setState({ view: 'full' }); },
+      hide: function () { self.setState({ view: 'hidden' }); },
+      showPlayer: function () { self.setState({ view: 'full' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

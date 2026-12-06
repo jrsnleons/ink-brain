@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prayers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="prayers" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; padding: 26px 32px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: flex-end; gap: 16px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 32px">Prayers</h1>
+<span style="font-size: 13px; color: #9A9A9A">Requests you write in your journal show up here. Mark them answered and look back on what God did.</span>
+</div>
+<button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; background: #A78BFA; color: #0A0A0A; font-size: 14px; font-weight: 600">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New prayer request</button>
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex; gap: 24px">
+<section style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div role="group" aria-label="Show" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<sc-for list="{{tabs}}" as="b" hint-placeholder-count="3">
+<button onClick="{{b.pick}}" aria-pressed="{{b.pressed}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; background: {{b.bg}}; color: {{b.fg}}; font-size: 14px; font-weight: 500">{{b.label}} <span style="font-size: 12px; color: #9A9A9A">{{b.count}}</span></button>
+</sc-for>
+</div>
+<div role="group" aria-label="Who for" style="display: flex; gap: 6px; flex-wrap: wrap">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+<button onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; color: {{c.fg}}; background: {{c.bg}}; border: 1px solid {{c.border}}">{{c.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 24px">
+<sc-for list="{{list}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; gap: 14px; padding: 14px 16px; border-radius: 14px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<button onClick="{{r.toggle}}" role="checkbox" aria-checked="{{r.checked}}" aria-label="{{r.checkLabel}}" style="width: 28px; height: 28px; flex-shrink: 0; margin-top: 2px; border-radius: 8px; border: 1.5px solid {{r.box}}; background: {{r.fill}}; display: flex; align-items: center; justify-content: center; color: #0A0A0A">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: Caveat, cursive; font-size: 27px; line-height: 32px; color: {{r.ink}}">{{r.text}}</span>
+<sc-if value="{{r.answered}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 14px; line-height: 20px; color: #86D9A8">Answered {{r.answeredOn}}: {{r.answer}}</span>
+</sc-if>
+<span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #9A9A9A">
+<span style="font-weight: 500; line-height: 22px; padding: 0 9px; border-radius: 11px; color: {{r.catFg}}; background: {{r.catBg}}">{{r.cat}}</span>
+Since {{r.since}} · prayed {{r.times}} times
+<a href="Journal.dc.html" style="color: #C4B5FD; text-decoration: underline">{{r.entry}}</a>
+</span>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<aside style="width: 330px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; padding-bottom: 24px">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 14px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<span style="font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600; color: #86D9A8">{{answeredCount}}</span>
+<span style="font-size: 12px; color: #9A9A9A">answered this year</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 14px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<span style="font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600">{{openCount}}</span>
+<span style="font-size: 12px; color: #9A9A9A">still praying</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 0; padding: 18px; border-radius: 16px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<h2 style="margin: 0 0 14px; font-family: Newsreader, Georgia, serif; font-size: 18px; font-weight: 600">Answered prayers</h2>
+<sc-for list="{{timeline}}" as="e" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px">
+<div style="display: flex; flex-direction: column; align-items: center; width: 12px">
+<span style="width: 12px; height: 12px; border-radius: 6px; background: #86D9A8; margin-top: 3px"></span>
+<span style="flex: 1; width: 2px; background: #1F1F1F; margin: 4px 0"></span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px; padding-bottom: 16px">
+<span style="font-size: 12px; font-weight: 600; color: #9A9A9A">{{e.date}} · waited {{e.waited}}</span>
+<span style="font-size: 14px; font-weight: 500">{{e.text}}</span>
+<span style="font-size: 13px; line-height: 19px; color: #BDBDBD">{{e.answer}}</span>
+</div>
+</div>
+</sc-for>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+var CATS = { Family: '#F49AD0', School: '#C3C8D0', Friends: '#8CC4F2', Church: '#F2C46B', Me: '#B9A2FF' };
+var DATA = [
+  { id: 'p1', text: "Mom's surgery on Tuesday. Peace for her, wisdom for the doctors.", cat: 'Family', since: 'Dec 6', times: 3, entry: 'Dear God — Dec 6' },
+  { id: 'p2', text: 'Wisdom and focus for exams on the 15th', cat: 'School', since: 'Nov 22', times: 6, entry: 'Dear God — Nov 22' },
+  { id: 'p3', text: 'Strength for Dad. He acts fine but I can see he’s scared.', cat: 'Family', since: 'Dec 6', times: 1, entry: 'Dear God — Dec 6' },
+  { id: 'p4', text: 'Help me make things right with my brother', cat: 'Family', since: 'Dec 6', times: 1, entry: 'Dear God — Dec 6' },
+  { id: 'p5', text: "Joy's new job, that she settles in well", cat: 'Friends', since: 'Dec 2', times: 2, entry: 'Dear God — Dec 2' },
+  { id: 'p6', text: 'Learn to be still, not fill every quiet moment', cat: 'Me', since: 'Nov 30', times: 4, entry: 'Dear God — Nov 30' },
+  { id: 'a1', text: "Dad's new job", cat: 'Family', since: 'Oct 20', times: 14, entry: 'Dear God — Oct 20', done: true, answeredOn: 'Nov 30', answer: 'He got the offer on Friday. Thank You, Lord.', waited: '41 days' },
+  { id: 'a2', text: 'A friend at the new school', cat: 'Friends', since: 'Aug 12', times: 9, entry: 'Dear God — Aug 12', done: true, answeredOn: 'Sep 3', answer: 'Met Joy in class. She invited me to youth group.', waited: '22 days' },
+  { id: 'a3', text: 'Pass the Math midterm', cat: 'School', since: 'Oct 1', times: 7, entry: 'Dear God — Oct 1', done: true, answeredOn: 'Oct 18', answer: 'Passed, and the tutor session really helped.', waited: '17 days' },
+  { id: 'a4', text: "Grandma's recovery after the hospital", cat: 'Family', since: 'Jun 2', times: 20, entry: 'Dear God — Jun 2', done: true, answeredOn: 'Jul 10', answer: 'Home and walking again.', waited: '38 days' }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'open', cat: 'All', done: {} }; }
+  isDone(r) { return this.state.done[r.id] !== undefined ? this.state.done[r.id] : !!r.done; }
+  renderVals() {
+    var self = this, s = this.state;
+    var open = DATA.filter(function (r) { return !self.isDone(r); });
+    var ans = DATA.filter(function (r) { return self.isDone(r); });
+    var base = s.tab === 'open' ? open : s.tab === 'answered' ? ans : DATA;
+    var shown = base.filter(function (r) { return s.cat === 'All' || r.cat === s.cat; });
+    return {
+      tabs: [['open', 'Still praying', open.length], ['answered', 'Answered', ans.length], ['all', 'All', DATA.length]].map(function (x) {
+        var on = x[0] === s.tab;
+        return { label: x[1], count: x[2], pressed: on ? 'true' : 'false', bg: on ? '#1F1F1F' : 'transparent', fg: on ? '#FFFFFF' : '#BDBDBD', pick: function () { self.setState({ tab: x[0] }); } };
+      }),
+      cats: ['All', 'Family', 'School', 'Friends', 'Me'].map(function (k) {
+        var on = k === s.cat, c = CATS[k] || '#EDEDED';
+        return { label: k, pressed: on ? 'true' : 'false', fg: on ? c : '#BDBDBD', bg: on ? c + '1F' : 'transparent', border: on ? c + '66' : '#262626', pick: function () { self.setState({ cat: k }); } };
+      }),
+      list: shown.map(function (r) {
+        var d = self.isDone(r);
+        return { text: r.text, cat: r.cat, catFg: CATS[r.cat], catBg: CATS[r.cat] + '1F', since: r.since, times: r.times, entry: r.entry,
+          answered: d, answeredOn: r.answeredOn || 'today', answer: r.answer || 'Tap to write how God answered.',
+          checked: d ? 'true' : 'false', checkLabel: d ? 'Mark as still praying' : 'Mark as answered',
+          box: d ? '#86D9A8' : '#6A6A6A', fill: d ? '#86D9A8' : 'transparent', ink: d ? '#9A9A9A' : '#ECE6D6',
+          toggle: function () { var x = Object.assign({}, s.done); x[r.id] = !d; self.setState({ done: x }); } };
+      }),
+      answeredCount: ans.length, openCount: open.length,
+      timeline: ans.filter(function (r) { return r.waited; }).map(function (r) { return { date: r.answeredOn, waited: r.waited, text: r.text, answer: r.answer }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

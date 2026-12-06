@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone prayers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; display: flex; flex-direction: column; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="flex-shrink: 0; padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 12px">
+<h1 style="flex: 1; margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 28px">Prayers</h1>
+<button aria-label="New prayer request" style="width: 44px; height: 44px; border-radius: 22px; background: #A78BFA; color: #0A0A0A; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div role="group" aria-label="Show" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<sc-for list="{{tabs}}" as="b" hint-placeholder-count="2">
+<button onClick="{{b.pick}}" aria-pressed="{{b.pressed}}" style="flex: 1; height: 38px; border-radius: 8px; text-align: center; background: {{b.bg}}; color: {{b.fg}}; font-size: 14px; font-weight: 500">{{b.label}} · {{b.count}}</button>
+</sc-for>
+</div>
+</header>
+<main style="flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{list}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<button onClick="{{r.toggle}}" role="checkbox" aria-checked="{{r.checked}}" aria-label="{{r.checkLabel}}" style="width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; border: 1.5px solid {{r.box}}; background: {{r.fill}}; display: flex; align-items: center; justify-content: center; color: #0A0A0A">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px">
+<span style="font-family: Caveat, cursive; font-size: 24px; line-height: 28px; color: {{r.ink}}">{{r.text}}</span>
+<sc-if value="{{r.answered}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 13px; line-height: 19px; color: #86D9A8">{{r.answer}}</span>
+</sc-if>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9A9A9A">
+<span style="font-weight: 500; line-height: 22px; padding: 0 9px; border-radius: 11px; color: {{r.catFg}}; background: {{r.catBg}}">{{r.cat}}</span>{{r.meta}}</span>
+</div>
+</div>
+</sc-for>
+</main>
+<nav aria-label="Main" style="flex-shrink: 0; height: 72px; display: flex; align-items: center; justify-content: space-around; border-top: 1px solid #1A1A1A; background: #000000; padding: 0 8px 6px">
+<a href="PhoneHome.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; font-size: 11px; color: #9A9A9A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"></path><path d="M5 10v10h14V10"></path></svg>Home</a>
+<a href="Journal.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; font-size: 11px; color: #9A9A9A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path></svg>Journal</a>
+<a href="PhoneNote.dc.html" aria-label="New note" style="width: 52px; height: 52px; border-radius: 26px; background: #A78BFA; color: #0A0A0A; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+<a href="PhonePrayers.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; font-size: 11px; color: #FFFFFF; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"></path></svg>Prayers</a>
+<a href="Search.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; font-size: 11px; color: #9A9A9A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+var CATS = { Family: '#F49AD0', School: '#C3C8D0', Friends: '#8CC4F2', Me: '#B9A2FF' };
+var DATA = [
+  { id: 'p1', text: "Mom's surgery on Tuesday", cat: 'Family', meta: 'Since Dec 6 · prayed 3×' },
+  { id: 'p2', text: 'Focus for exams on the 15th', cat: 'School', meta: 'Since Nov 22 · prayed 6×' },
+  { id: 'p3', text: 'Make things right with my brother', cat: 'Family', meta: 'Since Dec 6 · prayed 1×' },
+  { id: 'p4', text: "Joy's new job", cat: 'Friends', meta: 'Since Dec 2 · prayed 2×' },
+  { id: 'p5', text: 'Learn to be still', cat: 'Me', meta: 'Since Nov 30 · prayed 4×' },
+  { id: 'a1', text: "Dad's new job", cat: 'Family', meta: 'Waited 41 days', done: true, answer: 'Nov 30: He got the offer. Thank You, Lord.' },
+  { id: 'a2', text: 'A friend at the new school', cat: 'Friends', meta: 'Waited 22 days', done: true, answer: 'Sep 3: Met Joy in class.' },
+  { id: 'a3', text: 'Pass the Math midterm', cat: 'School', meta: 'Waited 17 days', done: true, answer: 'Oct 18: Passed!' }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'open', done: {} }; }
+  isDone(r) { return this.state.done[r.id] !== undefined ? this.state.done[r.id] : !!r.done; }
+  renderVals() {
+    var self = this, s = this.state;
+    var open = DATA.filter(function (r) { return !self.isDone(r); });
+    var ans = DATA.filter(function (r) { return self.isDone(r); });
+    return {
+      tabs: [['open', 'Praying', open.length], ['answered', 'Answered', ans.length]].map(function (x) {
+        var on = x[0] === s.tab;
+        return { label: x[1], count: x[2], pressed: on ? 'true' : 'false', bg: on ? '#1F1F1F' : 'transparent', fg: on ? '#FFFFFF' : '#BDBDBD', pick: function () { self.setState({ tab: x[0] }); } };
+      }),
+      list: (s.tab === 'open' ? open : ans).map(function (r) {
+        var d = self.isDone(r);
+        return { text: r.text, cat: r.cat, catFg: CATS[r.cat], catBg: CATS[r.cat] + '1F', meta: r.meta,
+          answered: d, answer: r.answer || 'Answered today. Tap to write how.',
+          checked: d ? 'true' : 'false', checkLabel: d ? 'Mark as still praying' : 'Mark as answered',
+          box: d ? '#86D9A8' : '#6A6A6A', fill: d ? '#86D9A8' : 'transparent', ink: d ? '#9A9A9A' : '#ECE6D6',
+          toggle: function () { var x = Object.assign({}, s.done); x[r.id] = !d; self.setState({ done: x }); } };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

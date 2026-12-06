@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Journal entry</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<sc-if value="{{showChrome}}" hint-placeholder-val="{{ true }}">
+<dc-import name="Rail" active="journal" hint-size="220px,800px"></dc-import>
+</sc-if>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 68px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 24px; border-bottom: 1px solid #1A1A1A">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 23px">Dear God — Saturday night</h1>
+<span style="font-size: 12px; color: #9A9A9A">Prayer journal · Sat, Dec 6 · 3 pages · 412 words</span>
+</div>
+<div role="group" aria-label="View" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<button onClick="{{setInk}}" aria-pressed="{{isInk}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; background: {{inkBg}}; color: {{inkFg}}; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg>Handwriting</button>
+<button onClick="{{setText}}" aria-pressed="{{isText}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; background: {{textBg}}; color: {{textFg}}; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>Text</button>
+</div>
+<button onClick="{{toggleFocus}}" aria-pressed="{{focusPressed}}" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #1F1F1F; background: {{focusBg}}; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>{{focusLabel}}</button>
+</header>
+
+<div style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 24px; border-bottom: 1px solid #141414">
+<sc-if value="{{isInk}}" hint-placeholder-val="{{ true }}">
+<button aria-label="Pen" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #1C1C1C; color: #FFFFFF"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg></button>
+<button aria-label="Highlighter" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 6-6 4 4-6 6"></path><path d="M9 11 5 15v4h4l4-4"></path></svg></button>
+<button aria-label="Lasso select" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" aria-hidden="true"><ellipse cx="12" cy="10" rx="8" ry="6"></ellipse></svg></button>
+<button aria-label="Eraser" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4-4 11-11 6 6-8 9z"></path><path d="M7 21h13"></path></svg></button>
+<span style="font-size: 12px; color: #9A9A9A; margin-left: 8px">Pages continue as you write</span>
+</sc-if>
+<sc-if value="{{isText}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 13px; color: #9A9A9A">Tap a paragraph to tag it · type [[ to link a note · verses are found for you</span>
+</sc-if>
+<div role="group" aria-label="Paper colour" style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+<span style="font-size: 12px; color: #9A9A9A">Paper</span>
+<sc-for list="{{papers}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-label="{{o.label}}" aria-pressed="{{o.pressed}}" style="width: 28px; height: 28px; border-radius: 14px; background: {{o.swatch}}; border: 2px solid {{o.ring}}; box-shadow: inset 0 0 0 1px #3A3A3A"></button>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 40px; display: flex; justify-content: center">
+<div style="width: 100%; max-width: {{pageMax}}; display: flex; flex-direction: column; gap: 18px">
+<sc-for list="{{pages}}" as="pg" hint-placeholder-count="2">
+<div style="background-color: {{p.page}}; background-image: repeating-linear-gradient(to bottom, transparent 0 43px, {{p.rule}} 43px 44px); border-radius: 14px; padding: 18px 28px 26px 10px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 0 0 1px {{p.edge}}">
+<sc-if value="{{pg.first}}" hint-placeholder-val="{{ true }}">
+<div style="margin: 0 0 6px 36px; display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: 13px; color: {{p.muted}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M12 7v6M9 10h6"></path></svg>
+<span style="font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 15px">“They are new every morning: great is thy faithfulness.”</span>
+<span style="font-weight: 600">Lam 3:23</span>
+</div>
+</sc-if>
+<sc-for list="{{pg.blocks}}" as="b" hint-placeholder-count="4">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="width: 26px; flex-shrink: 0; padding-top: 14px; font-size: 11px; color: {{p.muted}}; font-family: ui-monospace, monospace; text-align: right">{{b.ref}}</span>
+<div style="flex: 1; min-width: 0; border: 1.5px {{b.lineStyle}} {{b.border}}; background: {{b.bg}}; border-radius: 12px; padding: 2px 14px 4px">
+<button onClick="{{b.pick}}" style="display: block; width: 100%; min-height: 44px">
+<sc-if value="{{isInk}}" hint-placeholder-val="{{ true }}">
+<span style="display: block; font-family: Caveat, cursive; font-weight: 500; font-size: 30px; line-height: 44px; color: {{p.ink}}">{{b.text}}</span>
+</sc-if>
+<sc-if value="{{isText}}" hint-placeholder-val="{{ false }}">
+<span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px; line-height: 30px; color: {{p.text}}; padding-top: 7px">{{b.text}}</span>
+</sc-if>
+</button>
+<sc-if value="{{b.hasMeta}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0 4px">
+<sc-for list="{{b.tags}}" as="c" hint-placeholder-count="2">
+<span style="font-size: 12px; font-weight: 500; line-height: 24px; color: {{c.fg}}; background: {{c.bg}}; border-radius: 12px; padding: 0 10px">#{{c.name}}</span>
+</sc-for>
+<sc-if value="{{b.hasVerse}}" hint-placeholder-val="{{ false }}">
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; line-height: 24px; color: {{p.text}}; border: 1px solid {{p.edge}}; border-radius: 12px; padding: 0 10px">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M12 7v6M9 10h6"></path></svg>{{b.verse}}</span>
+</sc-if>
+<sc-if value="{{b.isRequest}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; font-weight: 500; line-height: 24px; color: {{p.accent}}; border: 1px dashed {{p.accent}}; border-radius: 12px; padding: 0 10px">Prayer request</span>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-for>
+<span style="align-self: flex-end; font-size: 12px; color: {{p.muted}}; padding-top: 6px">Page {{pg.n}} of 3</span>
+</div>
+</sc-for>
+</div>
+</div>
+</main>
+
+<sc-if value="{{showChrome}}" hint-placeholder-val="{{ true }}">
+<aside style="width: 300px; flex-shrink: 0; border-left: 1px solid #1A1A1A; background: #050505; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; overflow: auto">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; font-weight: 600">This paragraph</h2>
+<span style="font-family: ui-monospace, monospace; font-size: 12px; color: #A78BFA; background: #161616; border-radius: 6px; padding: 3px 8px">{{selRef}}</span>
+</div>
+<div style="border-radius: 12px; background: #0D0D0D; border: 1px solid #1C1C1C; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+<sc-if value="{{isInk}}" hint-placeholder-val="{{ true }}">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">Recognized text</span>
+<span style="font-size: 14px; line-height: 21px; color: #D6D6D6">{{selText}}</span>
+</sc-if>
+<sc-if value="{{isText}}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">Your handwriting</span>
+<span style="font-family: Caveat, cursive; font-size: 22px; line-height: 28px; color: #ECE6D6">{{selText}}</span>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">Tags</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{selTags}}" as="c" hint-placeholder-count="2">
+<button onClick="{{c.remove}}" aria-label="{{c.label}}" style="display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 12px; border-radius: 16px; background: {{c.bg}}; color: {{c.fg}}; font-size: 13px; font-weight: 500">#{{c.name}}
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"></path></svg></button>
+</sc-for>
+</div>
+<sc-if value="{{hasSugg}}" hint-placeholder-val="{{ true }}">
+<span style="font-size: 12px; color: #9A9A9A">Suggested by AI · never added without you</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{sugg}}" as="c" hint-placeholder-count="2">
+<button onClick="{{c.add}}" aria-label="{{c.label}}" style="display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border-radius: 16px; border: 1px dashed #4A4A4A; color: #D6D6D6; font-size: 13px">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>#{{c.name}}</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{selHasVerse}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; border-radius: 12px; border: 1px solid #1C1C1C; background: #0D0D0D; padding: 14px">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">Scripture found</span>
+<span style="font-family: Newsreader, Georgia, serif; font-size: 16px; line-height: 23px; font-style: italic">{{selVerseText}}</span>
+<span style="font-size: 13px; font-weight: 600; color: #A78BFA">{{selVerse}} · KJV</span>
+</div>
+</sc-if>
+
+<button onClick="{{toggleRequest}}" aria-pressed="{{selIsRequest}}" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid #1C1C1C; background: #0D0D0D">
+<span style="width: 20px; height: 20px; flex-shrink: 0; border-radius: 6px; border: 1.5px solid {{reqBox}}; background: {{reqFill}}; display: flex; align-items: center; justify-content: center; color: #0A0A0A"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">Track as prayer request</span>
+<span style="font-size: 12px; color: #9A9A9A">Shows on Home until answered</span>
+</span>
+</button>
+
+<sc-if value="{{hasLinks}}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{selLinks}}" as="l" hint-placeholder-count="1">
+<a href="{{l.href}}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: #0D0D0D; border: 1px solid #1C1C1C; font-size: 14px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>
+<span style="flex: 1">{{l.title}}</span><span style="font-size: 12px; color: #9A9A9A">Open</span></a>
+</sc-for>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #1A1A1A; padding-top: 16px">
+<span style="display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">Entry summary · AI</span>
+<span style="font-size: 13px; line-height: 20px; color: #CFCFCF">Thankful for a friend and small things. Worried about Mom's surgery. Sorry about a fight with your brother. Wanting to be still and trust God with school.</span>
+<span style="font-size: 12px; color: #9A9A9A">2 prayer requests · 2 verses · 1 confession</span>
+</div>
+</aside>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"enum","options":["sepia","white","black"],"default":"sepia"},"$preview":{"width":1280,"height":800}}'>
+var PAPERS = {
+  sepia: { page: '#F3E9D2', ink: '#3B2A18', text: '#2E2418', muted: '#6B5A43', rule: '#E0D0B0', edge: '#D6C8AC', accent: '#8A4A1F', light: true },
+  white: { page: '#FFFFFF', ink: '#1E2B47', text: '#1F1E1B', muted: '#66625A', rule: '#E6E2D8', edge: '#DCD8CE', accent: '#6D4FC2', light: true },
+  black: { page: '#0B0B0C', ink: '#ECE6D6', text: '#EDEDED', muted: '#9A9A9A', rule: '#1F1F23', edge: '#26262B', accent: '#B9A2FF', light: false }
+};
+var SWATCH = { sepia: '#EBDDBF', white: '#FFFFFF', black: '#0B0B0C' };
+var TAGS = { prayer: ['#6D4FC2', '#B9A2FF'], gratitude: ['#87570B', '#F2C46B'], worry: ['#A23328', '#F59A8E'], family: ['#962E6F', '#F49AD0'], sermon: ['#1A5F92', '#8CC4F2'], school: ['#4B5563', '#C3C8D0'], trust: ['#276A44', '#86D9A8'], rest: ['#0C625C', '#6FD6CB'], confession: ['#7C3F9E', '#D8A8F0'], verse: ['#276A44', '#86D9A8'], request: ['#1A5F92', '#8CC4F2'] };
+function chip(n, light) { var c = (TAGS[n] || ['#555555', '#BBBBBB'])[light ? 0 : 1]; return { name: n, fg: c, bg: c + '1F' }; }
+var VERSES = { 'Psalm 46:10': '“Be still, and know that I am God.”', 'Psalm 46:1': '“God is our refuge and strength, a very present help in trouble.”' };
+var PAGES = [
+  [
+    { id: 'b1', text: "Dear God, tonight I'm tired but thankful. Thank You for carrying me through this week, even when I didn't feel You near.", tags: ['gratitude', 'prayer'], sugg: ['trust'] },
+    { id: 'b2', text: "Monday was hard. I failed the quiz I studied for and felt stupid all day. But a friend sat with me at lunch and didn't ask anything, she just stayed. I think that was You.", tags: ['school', 'gratitude'], sugg: ['prayer'] },
+    { id: 'b3', text: "I'm worried about Mom's surgery on Tuesday. Please guide the doctors' hands and give her peace. Give Dad strength too. He acts fine, but I can see he's scared.", tags: ['family', 'worry'], sugg: ['prayer'], request: true },
+    { id: 'b4', text: "I keep thinking about Sunday's sermon: “be still, and know that I am God.” I'm not good at being still. I fill every quiet moment with my phone.", tags: ['sermon'], sugg: ['rest', 'trust'], verse: 'Psalm 46:10', links: [{ title: 'Be still — Psalm 46', href: 'Freeform.dc.html' }, { title: 'Sunday livestream (video)', href: 'Video.dc.html' }] }
+  ],
+  [
+    { id: 'b5', text: "Forgive me for how I talked to my brother on Wednesday. I was tired and took it out on him. Help me apologize properly tomorrow.", tags: ['confession', 'family'], sugg: ['prayer'] },
+    { id: 'b6', text: "Thankful today for: warm rice after a long day, the rain stopping right when I left class, Mom laughing on the phone, this notebook.", tags: ['gratitude'], sugg: ['family'] },
+    { id: 'b7', text: "Help me trust You with school too. I don't have to carry everything alone. Show me what to focus on and what to let go.", tags: ['school', 'trust'], sugg: ['worry'] },
+    { id: 'b8', text: "Psalm 46:1 says You are a very present help in trouble. Present. Not far away, not later. Right here.", tags: ['trust'], sugg: ['verse'], verse: 'Psalm 46:1' }
+  ],
+  [
+    { id: 'b9', text: "I want to actually start the 10 minutes of silence before I write. Tomorrow morning, before I touch my phone.", tags: ['rest'], sugg: ['sermon'] },
+    { id: 'b10', text: "Pray for: Mom (surgery Tue), Dad (strength), my brother, Joy's new job, my exams on the 15th.", tags: ['request'], sugg: ['family', 'school'], request: true },
+    { id: 'b11', text: "In Jesus' name, amen.", tags: [], sugg: ['prayer'] }
+  ]
+];
+var ALL = [].concat(PAGES[0], PAGES[1], PAGES[2]);
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { paper: null, mode: 'ink', sel: 'b4', tags: {}, req: {}, focus: false }; }
+  tagsOf(b) { return this.state.tags[b.id] || b.tags; }
+  isReq(b) { return this.state.req[b.id] !== undefined ? this.state.req[b.id] : !!b.request; }
+  renderVals() {
+    var self = this, s = this.state;
+    var pk = s.paper || this.props.paper || 'sepia';
+    var p = PAPERS[pk];
+    var isInk = s.mode === 'ink';
+    var sel = ALL.find(function (b) { return b.id === s.sel; });
+    var cur = this.tagsOf(sel);
+    var setTags = function (arr) { var x = Object.assign({}, s.tags); x[sel.id] = arr; self.setState({ tags: x }); };
+    var selReq = this.isReq(sel);
+    var block = function (b) {
+      var on = b.id === sel.id, tags = self.tagsOf(b), rq = self.isReq(b);
+      return { text: b.text, ref: '^' + b.id.slice(1), tags: tags.map(function (n) { return chip(n, p.light); }),
+        hasVerse: !!b.verse, verse: b.verse, isRequest: rq, hasMeta: tags.length > 0 || !!b.verse || rq,
+        border: on ? p.accent : 'transparent', bg: on ? p.accent + '14' : 'transparent', lineStyle: isInk ? 'dashed' : 'solid',
+        pick: function () { self.setState({ sel: b.id }); } };
+    };
+    return {
+      p: p,
+      showChrome: !s.focus,
+      toggleFocus: function () { self.setState({ focus: !s.focus }); },
+      focusPressed: s.focus ? 'true' : 'false', focusBg: s.focus ? '#1F1F1F' : 'transparent', focusLabel: s.focus ? 'Exit focus' : 'Focus',
+      pageMax: s.focus ? '860px' : '100%',
+      papers: ['sepia', 'white', 'black'].map(function (k) {
+        return { swatch: SWATCH[k], ring: k === pk ? '#A78BFA' : 'transparent', pressed: k === pk ? 'true' : 'false',
+          label: k.charAt(0).toUpperCase() + k.slice(1) + ' paper', pick: function () { self.setState({ paper: k }); } };
+      }),
+      isInk: isInk, isText: !isInk,
+      setInk: function () { self.setState({ mode: 'ink' }); },
+      setText: function () { self.setState({ mode: 'text' }); },
+      inkBg: isInk ? '#1F1F1F' : 'transparent', inkFg: isInk ? '#FFFFFF' : '#9A9A9A',
+      textBg: isInk ? 'transparent' : '#1F1F1F', textFg: isInk ? '#9A9A9A' : '#FFFFFF',
+      pages: PAGES.map(function (pg, i) { return { n: i + 1, first: i === 0, blocks: pg.map(block) }; }),
+      selRef: '^' + sel.id.slice(1), selText: sel.text,
+      selTags: cur.map(function (n) { return Object.assign(chip(n, false), { label: 'Remove tag ' + n, remove: function () { setTags(cur.filter(function (x) { return x !== n; })); } }); }),
+      sugg: sel.sugg.filter(function (n) { return cur.indexOf(n) < 0; }).map(function (n) { return Object.assign(chip(n, false), { label: 'Add tag ' + n, add: function () { setTags(cur.concat([n])); } }); }),
+      hasSugg: sel.sugg.some(function (n) { return cur.indexOf(n) < 0; }),
+      selHasVerse: !!sel.verse, selVerse: sel.verse || '', selVerseText: VERSES[sel.verse] || '',
+      selIsRequest: selReq ? 'true' : 'false',
+      reqBox: selReq ? '#A78BFA' : '#7A7A7A', reqFill: selReq ? '#A78BFA' : 'transparent',
+      toggleRequest: function () { var r = Object.assign({}, s.req); r[sel.id] = !selReq; self.setState({ req: r }); },
+      hasLinks: !!(sel.links && sel.links.length), selLinks: sel.links || []
+    };
+  }
+}
+</script>
+</body>
+</html>

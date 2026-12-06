@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #6D4FC2;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: {{t.bg}}; color: {{t.text}}; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="search" theme="{{themeName}}" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; padding: 28px 36px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 32px">Search</h1>
+<label style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 18px; border-radius: 14px; background: {{t.page}}; border: 1.5px solid {{t.accent}}">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.muted}}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search your notes</span>
+<input type="search" placeholder="be still" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font: inherit; font-size: 17px; color: {{t.text}}">
+<span style="font-size: 13px; color: {{t.muted}}">Searches handwriting, text, verses, clips &amp; video captions</span>
+</label>
+<div role="group" aria-label="Filter results" style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+<button onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: {{f.bg}}; color: {{f.fg}}; border: 1px solid {{f.border}}; font-size: 14px; font-weight: 500">{{f.label}} <span style="font-size: 12px; opacity: 0.8">{{f.count}}</span></button>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex; gap: 24px">
+<div style="flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px">
+<span style="font-size: 13px; color: {{t.muted}}">{{resultCount}} results for “be still”</span>
+<sc-for list="{{results}}" as="r" hint-placeholder-count="4">
+<a href="{{r.href}}" style="display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 14px; background: {{t.page}}; border: 1px solid {{t.border}}">
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{r.color}}"></span>
+<span style="font-size: 14px; font-weight: 600; flex: 1">{{r.title}}</span>
+<span style="font-size: 12px; color: {{t.muted}}">{{r.kind}} · {{r.date}}</span>
+</span>
+<span style="font-family: Caveat, cursive; font-size: 26px; line-height: 32px; color: {{t.ink}}">{{r.pre}}<span style="background: {{hl}}; border-radius: 4px; padding: 0 3px">{{r.match}}</span>{{r.post}}</span>
+<span style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<span style="font-size: 12px; color: {{t.muted}}">{{r.where}}</span>
+<sc-for list="{{r.tags}}" as="c" hint-placeholder-count="2">
+<span style="font-size: 12px; font-weight: 500; line-height: 22px; padding: 0 9px; border-radius: 11px; color: {{c.fg}}; background: {{c.bg}}">#{{c.name}}</span>
+</sc-for>
+</span>
+</a>
+</sc-for>
+</div>
+
+<aside style="width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; overflow: auto; padding-bottom: 24px">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: {{t.panel}}; border: 1px solid {{t.border}}">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.accent}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"></path></svg>Ask your notes</span>
+<span style="font-size: 14px; font-weight: 600">What have I learned about being still?</span>
+<span style="font-size: 14px; line-height: 22px; color: {{t.text}}">You keep coming back to it: in the Nov 30 sermon, stillness meant <em>trusting, not doing nothing</em>. In two journal entries you wrote that you struggle to be still when you're worried about exams or family. You also planned 10 minutes of silence before journaling.</span>
+<span style="font-size: 12px; color: {{t.muted}}">From 4 notes · answered by Claude</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<a href="Freeform.dc.html" style="font-size: 12px; line-height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid {{t.border}}; background: {{t.page}}">Be still — Psalm 46</a>
+<a href="Journal.dc.html" style="font-size: 12px; line-height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid {{t.border}}; background: {{t.page}}">Dear God — Dec 6</a>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: {{t.panel}}; border: 1px solid {{t.border}}">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{t.muted}}">Verses in these notes</span>
+<sc-for list="{{verses}}" as="v" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; background: {{t.page}}; border: 1px solid {{t.border}}">
+<span style="font-size: 13px; font-weight: 600; color: {{t.accent}}">{{v.ref}}</span>
+<span style="font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 14px; line-height: 20px">{{v.text}}</span>
+</div>
+</sc-for>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+var THEMES = {
+  paper: { bg: '#F4F3EF', page: '#FFFFFF', panel: '#FAF9F6', raised: '#ECEAE4', border: '#E0DDD5', text: '#1F1E1B', muted: '#69655C', ink: '#1E2B47', accent: '#6D4FC2', accentFg: '#FFFFFF', hl: '#F6D36599', dark: false },
+  sepia: { bg: '#EAE0CB', page: '#F5EDDC', panel: '#F0E7D3', raised: '#E2D6BD', border: '#D6C8AC', text: '#2E2418', muted: '#665640', ink: '#3B2A18', accent: '#9A4F22', accentFg: '#FFFFFF', hl: '#F2C75C99', dark: false },
+  dark: { bg: '#000000', page: '#0A0A0A', panel: '#0A0A0A', raised: '#161616', border: '#1F1F1F', text: '#EDEDED', muted: '#9A9A9A', ink: '#ECE6D6', accent: '#A78BFA', accentFg: '#0A0A0A', hl: '#8A6D1AAA', dark: true }
+};
+var TAGS = { prayer: ['#6D4FC2', '#B9A2FF'], worry: ['#A23328', '#F59A8E'], sermon: ['#1A5F92', '#8CC4F2'], excerpt: ['#7A4F0F', '#E8B871'], school: ['#4B5563', '#C3C8D0'], verse: ['#276A44', '#86D9A8'], rest: ['#0C625C', '#6FD6CB'], video: ['#A23328', '#F59A8E'] };
+var KIND = { journal: ['Journal', 'prayer'], sermon: ['Sermon', 'sermon'], excerpt: ['Web excerpt', 'excerpt'], quick: ['Quick note', 'rest'], video: ['YouTube · transcript', 'video'] };
+var RESULTS = [
+  { type: 'journal', title: 'Dear God — Saturday night', date: 'Dec 6', href: 'Journal.dc.html', pre: "…thinking about Sunday's sermon: “", match: 'be still', post: ', and know that I am God.”', where: 'In your handwriting · ^b3', tags: ['sermon', 'prayer'] },
+  { type: 'sermon', title: 'Be still — Psalm 46', date: 'Nov 30', href: 'Freeform.dc.html', pre: '2. “', match: 'Be still', post: '” = let go, stop striving', where: 'In your handwriting · freeform page', tags: ['sermon', 'rest'] },
+  { type: 'video', title: 'Sunday livestream — Be still', date: 'Nov 30', href: 'Video.dc.html', pre: "In verse ten, ‘", match: 'be still', post: "’ really means: let go.", where: 'Spoken at 23:41 · auto-captions', tags: ['video', 'sermon'] },
+  { type: 'excerpt', title: 'Saved: on rest and striving', date: 'Nov 29', href: 'Freeform.dc.html', pre: '…learning to ', match: 'be still', post: ' is learning to trust.', where: 'In a web clip', tags: ['excerpt'] },
+  { type: 'journal', title: 'Dear God — before exams', date: 'Nov 22', href: 'Journal.dc.html', pre: "I couldn't ", match: 'be still', post: ' today. My mind kept racing.', where: 'In your handwriting · ^b1', tags: ['worry', 'school'] },
+  { type: 'quick', title: 'Verses to memorize', date: 'Nov 18', href: 'Main.dc.html', pre: 'Ps 46:10 — ', match: 'Be still', post: ', and know that I am God', where: 'In your handwriting', tags: ['verse'] },
+  { type: 'sermon', title: 'Rest for the weary', date: 'Oct 26', href: 'Freeform.dc.html', pre: "Jesus didn't rush. ", match: 'Be still', post: ' before you speak.', where: 'In your handwriting · freeform page', tags: ['sermon', 'rest'] }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { filter: 'all' }; }
+  renderVals() {
+    var self = this, f = this.state.filter;
+    var name = 'dark';
+    var t = THEMES[name];
+    var col = function (n) { return (TAGS[n] || ['#555555', '#BBBBBB'])[t.dark ? 1 : 0]; };
+    var count = function (k) { return RESULTS.filter(function (r) { return k === 'all' || r.type === k; }).length; };
+    var shown = RESULTS.filter(function (r) { return f === 'all' || r.type === f; });
+    return {
+      t: t, themeName: name, hl: t.hl,
+      filters: [['all', 'All'], ['journal', 'Journal'], ['sermon', 'Sermons'], ['excerpt', 'Web excerpts'], ['quick', 'Quick notes'], ['video', 'Videos']].map(function (x) {
+        var on = x[0] === f;
+        return { label: x[1], count: count(x[0]), pressed: on ? 'true' : 'false', bg: on ? t.accent : t.page, fg: on ? t.accentFg : t.text, border: on ? t.accent : t.border,
+          pick: function () { self.setState({ filter: x[0] }); } };
+      }),
+      resultCount: shown.length,
+      results: shown.map(function (r) {
+        return Object.assign({}, r, { kind: KIND[r.type][0], color: col(KIND[r.type][1]),
+          tags: r.tags.map(function (n) { var c = col(n); return { name: n, fg: c, bg: c + '1F' }; }) });
+      }),
+      verses: [
+        { ref: 'Psalm 46:10', text: '“Be still, and know that I am God…”' },
+        { ref: 'Psalm 46:1', text: '“God is our refuge and strength, a very present help in trouble.”' },
+        { ref: 'Exodus 14:14', text: '“The LORD shall fight for you, and ye shall hold your peace.”' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone quick note</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; display: flex; flex-direction: column; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 16px 12px 10px">
+<a href="PhoneHome.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 20px">Quick note</h1>
+<span style="font-size: 12px; color: #9A9A9A">Today, 9:12 PM · saved</span>
+</div>
+<div role="group" aria-label="View" style="display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<button onClick="{{setInk}}" aria-pressed="{{isInk}}" style="height: 34px; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 500; background: {{inkBg}}; color: {{inkFg}}">Ink</button>
+<button onClick="{{setText}}" aria-pressed="{{isText}}" style="height: 34px; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 500; background: {{textBg}}; color: {{textFg}}">Text</button>
+</div>
+</header>
+
+<div style="flex: 1; min-height: 0; margin: 0 12px; border-radius: 16px; overflow: auto; background-color: {{p.page}}; background-image: repeating-linear-gradient(to bottom, transparent 0 39px, {{p.rule}} 39px 40px); padding: 14px 18px; display: flex; flex-direction: column">
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="4">
+<sc-if value="{{isInk}}" hint-placeholder-val="{{ true }}">
+<span style="font-family: Caveat, cursive; font-size: 28px; line-height: 40px; color: {{p.ink}}">{{l.text}}</span>
+</sc-if>
+<sc-if value="{{isText}}" hint-placeholder-val="{{ false }}">
+<span style="font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 40px; color: {{p.text}}">{{l.text}}</span>
+</sc-if>
+</sc-for>
+<div style="display: flex; gap: 6px; padding-top: 8px; flex-wrap: wrap">
+<sc-for list="{{tags}}" as="c" hint-placeholder-count="2">
+<span style="font-size: 12px; font-weight: 500; line-height: 24px; padding: 0 10px; border-radius: 12px; color: {{c.fg}}; background: {{c.bg}}">#{{c.name}}</span>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{showSuggest}}" hint-placeholder-val="{{ true }}">
+<div style="flex-shrink: 0; margin: 10px 12px 0; padding: 12px 14px; border-radius: 14px; background: #0A0A0A; border: 1px solid #262626; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; line-height: 19px; color: #CFCFCF"><span style="font-weight: 600; color: #EDEDED">This sounds like a prayer request.</span> Add “Mom's surgery on Tuesday” to Prayers?</span>
+<div style="display: flex; gap: 8px">
+<button onClick="{{accept}}" style="flex: 1; height: 40px; border-radius: 10px; background: #A78BFA; color: #0A0A0A; font-size: 14px; font-weight: 600; text-align: center">Add to Prayers</button>
+<button onClick="{{dismiss}}" style="flex: 1; height: 40px; border-radius: 10px; border: 1px solid #2A2A2A; font-size: 14px; text-align: center">Not now</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{added}}" hint-placeholder-val="{{ false }}">
+<div style="flex-shrink: 0; margin: 10px 12px 0; padding: 12px 14px; border-radius: 14px; background: #86D9A81A; border: 1px solid #86D9A855; font-size: 13px; color: #86D9A8">Added to Prayers. It will show on Home until answered.</div>
+</sc-if>
+
+<div style="flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 10px 12px 18px">
+<button aria-label="Pen" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #1C1C1C"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg></button>
+<button aria-label="Eraser" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: #BDBDBD"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4-4 11-11 6 6-8 9z"></path><path d="M7 21h13"></path></svg></button>
+<button aria-label="Keyboard" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: #BDBDBD"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg></button>
+<button aria-label="Add tag" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: #BDBDBD"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"></path><circle cx="7.5" cy="8.5" r="1.2"></circle></svg></button>
+<div role="group" aria-label="Paper colour" style="margin-left: auto; display: flex; gap: 6px">
+<sc-for list="{{papers}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-label="{{o.label}}" aria-pressed="{{o.pressed}}" style="width: 30px; height: 30px; border-radius: 15px; background: {{o.swatch}}; border: 2px solid {{o.ring}}; box-shadow: inset 0 0 0 1px #3A3A3A"></button>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"enum","options":["sepia","white","black"],"default":"black"},"$preview":{"width":390,"height":844}}'>
+var PAPERS = {
+  sepia: { page: '#F3E9D2', ink: '#3B2A18', text: '#2E2418', rule: '#E0D0B0', light: true },
+  white: { page: '#FFFFFF', ink: '#1E2B47', text: '#1F1E1B', rule: '#E6E2D8', light: true },
+  black: { page: '#0B0B0C', ink: '#ECE6D6', text: '#EDEDED', rule: '#1F1F23', light: false }
+};
+var SWATCH = { sepia: '#EBDDBF', white: '#FFFFFF', black: '#0B0B0C' };
+var TAGS = { todo: ['#962E6F', '#F49AD0'], family: ['#962E6F', '#F49AD0'], church: ['#87570B', '#F2C46B'] };
+var LINES = ['Call Mom before her surgery Tuesday', 'and pray with her on the phone', 'Ask Pastor about small group schedule', 'Bring the Psalm 46 notes Sunday'];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { paper: null, mode: 'ink', sugg: true, added: false }; }
+  renderVals() {
+    var self = this, s = this.state;
+    var pk = s.paper || this.props.paper || 'black';
+    var p = PAPERS[pk];
+    var isInk = s.mode === 'ink';
+    return {
+      p: p, isInk: isInk, isText: !isInk,
+      setInk: function () { self.setState({ mode: 'ink' }); },
+      setText: function () { self.setState({ mode: 'text' }); },
+      inkBg: isInk ? '#1F1F1F' : 'transparent', inkFg: isInk ? '#FFFFFF' : '#9A9A9A',
+      textBg: isInk ? 'transparent' : '#1F1F1F', textFg: isInk ? '#9A9A9A' : '#FFFFFF',
+      lines: LINES.map(function (t) { return { text: t }; }),
+      tags: ['todo', 'family', 'church'].map(function (n) { var c = TAGS[n][p.light ? 0 : 1]; return { name: n, fg: c, bg: c + '1F' }; }),
+      showSuggest: s.sugg && !s.added, added: s.added,
+      accept: function () { self.setState({ added: true }); },
+      dismiss: function () { self.setState({ sugg: false }); },
+      papers: ['sepia', 'white', 'black'].map(function (k) {
+        return { swatch: SWATCH[k], ring: k === pk ? '#A78BFA' : 'transparent', pressed: k === pk ? 'true' : 'false',
+          label: k.charAt(0).toUpperCase() + k.slice(1) + ' paper', pick: function () { self.setState({ paper: k }); } };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

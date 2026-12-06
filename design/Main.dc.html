@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inkbrain home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="home" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; padding: 24px 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; overflow: auto">
+
+<header style="display: flex; align-items: flex-end; gap: 16px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #9A9A9A">Saturday, December 6</span>
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 36px; letter-spacing: -0.01em">Good evening</h1>
+</div>
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 320px; height: 44px; padding: 0 14px; box-sizing: border-box; border-radius: 12px; background: #0D0D0D; border: 1px solid #1F1F1F; color: #9A9A9A; font-size: 14px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search handwriting, verses, videos…</a>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+<a href="Journal.dc.html" style="grid-column: span 2; display: flex; flex-direction: column; gap: 8px; min-height: 200px; padding: 18px 24px; box-sizing: border-box; border-radius: 18px; background-color: #F3E9D2; background-image: repeating-linear-gradient(to bottom, transparent 0 39px, #E0D0B0 39px 40px); color: #2E2418">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8A4A1F">Continue your journal · page 3</span>
+<span style="font-family: Caveat, cursive; font-size: 29px; line-height: 40px; color: #3B2A18">…Psalm 46:1 says You are a very present help in trouble. Present. Not far away, not later. Right here.</span>
+<span style="margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #6B5A43">Dear God — Saturday night · 3 pages · 412 words
+<span style="font-size: 12px; font-weight: 500; line-height: 24px; padding: 0 10px; border-radius: 12px; background: #87570B1F; color: #87570B">#gratitude</span>
+<span style="font-size: 12px; font-weight: 500; line-height: 24px; padding: 0 10px; border-radius: 12px; background: #6D4FC21F; color: #6D4FC2">#prayer</span>
+</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 18px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 19px; font-weight: 600">Prayer requests</h2>
+<a href="Prayers.dc.html" style="font-size: 13px; color: #C4B5FD">{{openCount}} open · See all</a>
+</div>
+<sc-for list="{{requests}}" as="r" hint-placeholder-count="3">
+<button onClick="{{r.toggle}}" aria-pressed="{{r.pressed}}" style="display: flex; align-items: flex-start; gap: 10px; min-height: 44px">
+<span style="width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; border-radius: 6px; border: 1.5px solid {{r.box}}; background: {{r.fill}}; display: flex; align-items: center; justify-content: center; color: #0A0A0A">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; line-height: 20px; color: {{r.color}}">{{r.text}}</span>
+<span style="font-size: 12px; color: #9A9A9A">{{r.meta}}</span>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 18px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #A78BFA">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M12 7v6M9 10h6"></path></svg>Verse of the day</span>
+<span style="font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 25px; font-style: italic">“It is of the LORD's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.”</span>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9A9A9A"><span style="font-weight: 600; color: #EDEDED">Lamentations 3:22–23</span>KJV · bolls.life</span>
+<a href="NewNote.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 10px; border: 1px solid #2A2A2A; font-size: 13px; font-weight: 500">Journal about this verse</a>
+</div>
+<a href="Journal.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 18px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #F2C46B">On this day · 2025</span>
+<span style="display: block; padding: 10px 14px; border-radius: 10px; background-color: #F3E9D2; background-image: repeating-linear-gradient(to bottom, transparent 0 31px, #E0D0B0 31px 32px); font-family: Caveat, cursive; font-size: 23px; line-height: 32px; color: #3B2A18">Dear God, I don't know if I can finish this semester. Please help me…</span>
+<span style="font-size: 13px; line-height: 19px; color: #CFCFCF">A year ago you prayed for school. Since then, <span style="color: #86D9A8">3 school prayers were answered</span>.</span>
+</a>
+<a href="Video.dc.html" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #A78BFA">Continue watching</span>
+<span style="position: relative; height: 104px; border-radius: 10px; background: #1A1A1A; display: flex; align-items: center; justify-content: center">
+<span style="width: 40px; height: 40px; border-radius: 20px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="#000000" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></span>
+<span style="position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 0 0 10px 10px; background: #333333; display: flex"><span style="width: 49%; background: #A78BFA; border-radius: 0 0 0 10px"></span></span>
+</span>
+<span style="font-size: 14px; font-weight: 500">Sunday livestream — Be still</span>
+<span style="font-size: 12px; color: #9A9A9A">YouTube · 23:41 of 48:10 · 5 notes</span>
+</a>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 6px; font-family: Newsreader, Georgia, serif; font-size: 19px; font-weight: 600">Recent</h2>
+<sc-for list="{{recent}}" as="r" hint-placeholder-count="3">
+<a href="{{r.href}}" style="display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #1A1A1A; background: #0A0A0A">
+<span style="width: 8px; height: 8px; border-radius: 4px; background: {{r.color}}"></span>
+<span style="flex: 1; font-size: 14px; font-weight: 500">{{r.title}}</span>
+<span style="font-size: 13px; color: #9A9A9A">{{r.kind}}</span>
+<span style="width: 60px; text-align: right; font-size: 13px; color: #9A9A9A">{{r.date}}</span>
+</a>
+</sc-for>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+var PAPERS = {
+  sepia: { page: '#F3E9D2', ink: '#3B2A18', rule: '#E0D0B0', dot: '#C4AE85' },
+  white: { page: '#FFFFFF', ink: '#1E2B47', rule: '#E6E2D8', dot: '#C9C4B8' },
+  black: { page: '#0B0B0C', ink: '#ECE6D6', rule: '#1F1F23', dot: '#34343A' }
+};
+function pattern(kind, p) {
+  if (kind === 'lined') return { img: 'repeating-linear-gradient(to bottom, transparent 0 23px, ' + p.rule + ' 23px 24px)', size: 'auto' };
+  if (kind === 'dotted') return { img: 'radial-gradient(' + p.dot + ' 1.2px, transparent 1.6px)', size: '16px 16px' };
+  if (kind === 'grid') return { img: 'linear-gradient(' + p.rule + ' 1px, transparent 1px), linear-gradient(90deg, ' + p.rule + ' 1px, transparent 1px)', size: '16px 16px' };
+  return { img: 'none', size: 'auto' };
+}
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { done: { r3: true } }; }
+  renderVals() {
+    var self = this, done = this.state.done;
+    var reqs = [
+      { id: 'r1', text: "Mom's surgery on Tuesday", meta: 'From Dear God · Dec 6' },
+      { id: 'r2', text: 'Wisdom and focus for exams', meta: 'From Dear God · Nov 22' },
+      { id: 'r3', text: "Dad's new job", meta: 'Answered · Nov 30' }
+    ];
+    var books = [
+      { name: 'Prayer journal', meta: '48 entries · sepia · lined', paper: 'sepia', kind: 'lined', ink_text: 'Dear God,', href: 'Journal.dc.html' },
+      { name: 'Sermon notes', meta: '12 notes · white · dotted', paper: 'white', kind: 'dotted', ink_text: 'Be still', href: 'Freeform.dc.html' },
+      { name: 'Web excerpts', meta: '31 clips · black · blank', paper: 'black', kind: 'blank', ink_text: '“Rest is…”', href: 'Search.dc.html' },
+      { name: 'Quick notes', meta: '87 notes · white · grid', paper: 'white', kind: 'grid', ink_text: 'buy bread', href: 'NewNote.dc.html' }
+    ];
+    return {
+      openCount: reqs.filter(function (r) { return !done[r.id]; }).length,
+      requests: reqs.map(function (r) {
+        var on = !!done[r.id];
+        return { text: r.text, meta: on ? 'Answered' : r.meta, pressed: on ? 'true' : 'false',
+          box: on ? '#A78BFA' : '#7A7A7A', fill: on ? '#A78BFA' : 'transparent', color: on ? '#9A9A9A' : '#EDEDED',
+          toggle: function () { var d = Object.assign({}, done); d[r.id] = !on; self.setState({ done: d }); } };
+      }),
+      books: books.map(function (b) { var p = PAPERS[b.paper], pt = pattern(b.kind, p); return Object.assign({}, b, { page: p.page, ink: p.ink, img: pt.img, size: pt.size }); }),
+      recent: [
+        { title: 'Dear God — Saturday night', kind: 'Journal', date: 'Today', href: 'Journal.dc.html', color: '#B9A2FF' },
+        { title: 'Be still — Psalm 46', kind: 'Sermon · freeform', date: 'Nov 30', href: 'Freeform.dc.html', color: '#8CC4F2' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Freeform sermon notes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="freeform" hint-size="220px,800px"></dc-import>
+
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 68px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 24px; border-bottom: 1px solid #1A1A1A">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 23px">Be still — Psalm 46</h1>
+<span style="font-size: 12px; color: #9A9A9A">Sermon notes · Sun, Nov 30 · infinite canvas</span>
+</div>
+<div role="group" aria-label="View" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<button onClick="{{setInk}}" aria-pressed="{{isInk}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; background: {{inkBg}}; color: {{inkFg}}; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg>Handwriting</button>
+<button onClick="{{setText}}" aria-pressed="{{isText}}" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; background: {{textBg}}; color: {{textFg}}; font-size: 14px; font-weight: 500">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01"></path></svg>Outline</button>
+</div>
+</header>
+
+<div style="height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #141414">
+<button aria-label="Pen" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #1C1C1C; color: #FFFFFF"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3-1 5-3 7-6l6-9 2 1-5 10c-2 3-5 4-10 4z"></path></svg></button>
+<button aria-label="Highlighter" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 6-6 4 4-6 6"></path><path d="M9 11 5 15v4h4l4-4"></path></svg></button>
+<button aria-label="Shapes and arrows" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"></rect><path d="M14 20 20 14M20 14h-5M20 14v5"></path></svg></button>
+<button aria-label="Lasso select" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" aria-hidden="true"><ellipse cx="12" cy="10" rx="8" ry="6"></ellipse></svg></button>
+<button aria-label="Add a YouTube video" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="m10 9 5 3-5 3z"></path></svg></button>
+<button aria-label="Paste a web excerpt" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg></button>
+<button aria-label="Add a Bible verse" style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #BDBDBD"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M12 7v6M9 10h6"></path></svg></button>
+<span style="width: 1px; height: 20px; background: #1F1F1F; margin: 0 8px"></span>
+<div role="group" aria-label="Paper pattern" style="display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #0D0D0D; border: 1px solid #1F1F1F">
+<sc-for list="{{patterns}}" as="q" hint-placeholder-count="4">
+<button onClick="{{q.pick}}" aria-pressed="{{q.pressed}}" style="height: 30px; padding: 0 11px; border-radius: 7px; font-size: 13px; background: {{q.bg}}; color: {{q.fg}}">{{q.label}}</button>
+</sc-for>
+</div>
+<div role="group" aria-label="Paper colour" style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+<span style="font-size: 12px; color: #9A9A9A">Paper</span>
+<sc-for list="{{papers}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-label="{{o.label}}" aria-pressed="{{o.pressed}}" style="width: 28px; height: 28px; border-radius: 14px; background: {{o.swatch}}; border: 2px solid {{o.ring}}; box-shadow: inset 0 0 0 1px #3A3A3A"></button>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex">
+<sc-if value="{{isInk}}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-width: 0; position: relative">
+<div style="position: absolute; inset: 0; overflow: auto; background-color: {{p.page}}">
+<div style="position: relative; width: 1500px; height: 1200px; background-image: {{pImg}}; background-size: {{pSize}}">
+<button onClick="{{pick.e1}}" style="position: absolute; left: 32px; top: 18px; width: 360px; padding: 6px 10px; border-radius: 12px; border: 1.5px dashed {{ring.e1}}; background: {{fill.e1}}; display: flex; flex-direction: column">
+<span style="font-family: Caveat, cursive; font-weight: 600; font-size: 46px; line-height: 52px; color: {{p.ink}}">Be still — Psalm 46</span>
+<span style="font-family: Caveat, cursive; font-size: 22px; color: {{p.muted}}">Sunday service · Nov 30</span>
+</button>
+<button onClick="{{pick.e2}}" style="position: absolute; left: 32px; top: 132px; width: 330px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e2}}; background: {{fill.e2}}">
+<span style="display: block; font-family: Caveat, cursive; font-size: 27px; line-height: 32px; color: {{p.ink}}; border: 2px solid {{p.ink}}; border-radius: 6px 14px 8px 12px; padding: 6px 12px">1. Stillness isn't doing nothing. It's trusting.</span>
+</button>
+<button onClick="{{pick.e3}}" style="position: absolute; left: 32px; top: 252px; width: 330px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e3}}; background: {{fill.e3}}">
+<span style="display: block; font-family: Caveat, cursive; font-size: 27px; line-height: 32px; color: {{p.ink}}; border: 2px solid {{p.ink}}; border-radius: 12px 6px 14px 8px; padding: 6px 12px">2. “Be still” = let go, stop striving (v. 10)</span>
+</button>
+<button onClick="{{pick.e4}}" style="position: absolute; left: 32px; top: 372px; width: 330px; padding: 10px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e4}}; background: {{fill.e4}}">
+<span style="display: block; font-family: Caveat, cursive; font-size: 27px; line-height: 32px; color: {{p.ink}}; border: 2px solid {{p.ink}}; border-radius: 8px 12px 6px 14px; padding: 6px 12px">3. God is our refuge, a present help in trouble (v. 1)</span>
+</button>
+<button onClick="{{pick.e6}}" style="position: absolute; left: 32px; top: 524px; width: 360px; padding: 8px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e6}}; background: {{fill.e6}}">
+<span style="font-family: Caveat, cursive; font-weight: 600; font-size: 30px; line-height: 38px; color: {{p.ink}}; background-image: linear-gradient(transparent 55%, {{p.hl}} 55%)">Apply: 10 minutes of silence before I journal.</span>
+</button>
+<button onClick="{{pick.e8}}" style="position: absolute; left: 32px; top: 640px; padding: 8px 10px; border-radius: 12px; border: 1.5px dashed {{ring.e8}}; background: {{fill.e8}}; display: flex; gap: 10px">
+<span style="font-family: Caveat, cursive; font-size: 24px; color: {{sermonC}}; border: 2px solid {{sermonC}}; border-radius: 14px 18px 12px 16px; padding: 0 10px">#sermon</span>
+<span style="font-family: Caveat, cursive; font-size: 24px; color: {{restC}}; border: 2px solid {{restC}}; border-radius: 16px 12px 18px 14px; padding: 0 10px">#rest</span>
+</button>
+<svg aria-hidden="true" width="60" height="90" viewBox="0 0 60 90" fill="none" stroke="{{p.ink}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 362px; top: 196px"><path d="M4 84C20 70 30 40 50 10"></path><path d="M38 12 50 10 50 23"></path></svg>
+
+<button onClick="{{pick.e5}}" style="position: absolute; left: 420px; top: 96px; width: 310px; padding: 8px; border-radius: 14px; border: 1.5px dashed {{ring.e5}}; background: {{fill.e5}}">
+<span style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 10px; background: {{p.card}}; border: 1px solid {{p.edge}}">
+<span style="display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{verseC}}">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path></svg>Verse · found in your writing</span>
+<span style="font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 24px; font-style: italic; color: {{p.text}}">“Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.”</span>
+<span style="font-size: 13px; font-weight: 600; color: {{p.text}}">Psalm 46:10 · KJV</span>
+</span>
+</button>
+
+<button onClick="{{pick.e9}}" style="position: absolute; left: 420px; top: 316px; width: 310px; padding: 8px; border-radius: 14px; border: 1.5px dashed {{ring.e9}}; background: {{fill.e9}}">
+<span style="display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: {{p.card}}; border: 1px solid {{p.edge}}">
+<span style="position: relative; height: 158px; border-radius: 8px; background: #161616; display: flex; align-items: center; justify-content: center">
+<span style="width: 48px; height: 48px; border-radius: 24px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="#000000" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></span>
+<span style="position: absolute; right: 8px; bottom: 10px; font-size: 11px; font-weight: 600; color: #FFFFFF; background: #000000CC; border-radius: 4px; padding: 2px 6px">48:10</span>
+<span style="position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #333333; border-radius: 0 0 8px 8px; display: flex"><span style="width: 49%; background: #A78BFA"></span></span>
+</span>
+<span style="font-size: 14px; font-weight: 600; color: {{p.text}}">Sunday livestream — Be still</span>
+<span style="display: flex; gap: 6px; flex-wrap: wrap">
+<span style="font-size: 12px; line-height: 24px; padding: 0 8px; border-radius: 6px; background: {{p.accent}}1F; color: {{p.accent}}; font-weight: 600">12:04 stillness = trust</span>
+<span style="font-size: 12px; line-height: 24px; padding: 0 8px; border-radius: 6px; background: {{p.accent}}1F; color: {{p.accent}}; font-weight: 600">23:41 v. 10</span>
+</span>
+</span>
+</button>
+
+<button onClick="{{pick.e7}}" style="position: absolute; left: 790px; top: 96px; width: 300px; padding: 8px; border-radius: 14px; border: 1.5px dashed {{ring.e7}}; background: {{fill.e7}}">
+<span style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 10px; background: {{p.card}}; border: 1px solid {{p.edge}}">
+<span style="display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{clipC}}">Saved from the web</span>
+<span style="font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 24px; color: {{p.text}}">“Rest is not the reward after the work. It is the place we work from.”</span>
+<span style="font-size: 12px; color: {{p.muted}}">[Article title] · [website]</span>
+</span>
+</button>
+<button onClick="{{pick.e10}}" style="position: absolute; left: 790px; top: 340px; width: 380px; padding: 8px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e10}}; background: {{fill.e10}}; display: flex; flex-direction: column">
+<span style="font-family: Caveat, cursive; font-weight: 600; font-size: 30px; line-height: 40px; color: {{p.ink}}; text-decoration: underline">Small group questions</span>
+<span style="font-family: Caveat, cursive; font-size: 26px; line-height: 34px; color: {{p.ink}}">• What keeps me from being still?</span>
+<span style="font-family: Caveat, cursive; font-size: 26px; line-height: 34px; color: {{p.ink}}">• Where am I striving instead of trusting?</span>
+</button>
+<button onClick="{{pick.e11}}" style="position: absolute; left: 32px; top: 770px; width: 520px; padding: 8px 14px; border-radius: 12px; border: 1.5px dashed {{ring.e11}}; background: {{fill.e11}}">
+<span style="font-family: Caveat, cursive; font-size: 30px; line-height: 40px; color: {{p.ink}}">Prayer: Lord, teach me to be still and to know You are God, even when nothing around me is still.</span>
+</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: #0A0A0AE6; border: 1px solid #262626">
+<button aria-label="Zoom out" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #EDEDED"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+<span style="width: 52px; text-align: center; font-size: 13px; color: #EDEDED">100%</span>
+<button aria-label="Zoom in" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #EDEDED"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button style="height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; color: #EDEDED; border-left: 1px solid #262626">Fit all</button>
+</div>
+<div aria-label="Map of the whole canvas" role="img" style="position: absolute; right: 16px; bottom: 16px; width: 150px; height: 120px; border-radius: 10px; background: #0A0A0AE6; border: 1px solid #262626; overflow: hidden">
+<span style="position: absolute; left: 3px; top: 2px; width: 36px; height: 5px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 3px; top: 13px; width: 33px; height: 9px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 3px; top: 25px; width: 33px; height: 9px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 3px; top: 37px; width: 33px; height: 9px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 42px; top: 10px; width: 31px; height: 17px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 42px; top: 32px; width: 31px; height: 24px; border-radius: 2px; background: #A78BFA"></span>
+<span style="position: absolute; left: 79px; top: 10px; width: 30px; height: 16px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 79px; top: 34px; width: 38px; height: 12px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 3px; top: 77px; width: 52px; height: 9px; border-radius: 2px; background: #5A5A5A"></span>
+<span style="position: absolute; left: 0; top: 0; width: 78px; height: 68px; border: 1.5px solid #FFFFFF; border-radius: 3px; box-sizing: border-box"></span>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isText}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-width: 0; overflow: auto; padding: 24px 28px">
+<article style="max-width: 680px; margin: 0 auto; background: {{p.page}}; color: {{p.text}}; border-radius: 14px; padding: 32px 40px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 0 0 1px {{p.edge}}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600">Be still — Psalm 46</h2>
+<span style="font-size: 13px; color: {{p.muted}}">Sunday service · Nov 30 · outline made from your handwriting</span>
+</div>
+<h3 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{p.muted}}">Main points</h3>
+<ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 27px">
+<li>Stillness isn't doing nothing. It's trusting.</li>
+<li>“Be still” means let go, stop striving (v. 10).</li>
+<li>God is our refuge, a present help in trouble (v. 1).</li>
+</ol>
+<blockquote style="margin: 4px 0 0; padding: 14px 18px; border-radius: 10px; background: {{p.card}}; border: 1px solid {{p.edge}}; font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 17px; line-height: 25px">“Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.” <span style="font-style: normal; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600">Psalm 46:10 · KJV</span></blockquote>
+<h3 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{p.muted}}">From the video</h3>
+<a href="Video.dc.html" style="display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 10px; border: 1px solid {{p.edge}}; font-size: 15px; line-height: 22px">
+<span><span style="font-weight: 600; color: {{p.accent}}">12:04</span> Stillness isn't doing nothing. It's trusting.</span>
+<span><span style="font-weight: 600; color: {{p.accent}}">23:41</span> “Be still” = stop striving (v. 10)</span>
+</a>
+<blockquote style="margin: 0; padding: 14px 18px; border-radius: 10px; border: 1px dashed {{p.edge}}; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 25px">“Rest is not the reward after the work. It is the place we work from.” <span style="font-family: Inter, sans-serif; font-size: 12px; color: {{p.muted}}">Saved from [website]</span></blockquote>
+<h3 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{p.muted}}">Small group questions</h3>
+<ul style="margin: 0; padding-left: 22px; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 27px"><li>What keeps me from being still?</li><li>Where am I striving instead of trusting?</li></ul>
+<h3 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{p.muted}}">Apply</h3>
+<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 27px">10 minutes of silence before I journal.</p>
+</article>
+</div>
+</sc-if>
+
+<aside style="width: 280px; flex-shrink: 0; border-left: 1px solid #1A1A1A; background: #050505; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; overflow: auto">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17px; font-weight: 600">Selected</h2>
+<span style="font-size: 12px; color: #9A9A9A">{{selKind}}</span>
+</div>
+<span style="font-size: 14px; line-height: 21px; color: #D6D6D6">{{selText}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{selTags}}" as="c" hint-placeholder-count="2">
+<button onClick="{{c.remove}}" aria-label="{{c.label}}" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 12px; border-radius: 15px; background: {{c.bg}}; color: {{c.fg}}; font-size: 13px; font-weight: 500">#{{c.name}}
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"></path></svg></button>
+</sc-for>
+<sc-for list="{{sugg}}" as="c" hint-placeholder-count="1">
+<button onClick="{{c.add}}" aria-label="{{c.label}}" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; border: 1px dashed #4A4A4A; font-size: 13px; color: #D6D6D6">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>#{{c.name}}</button>
+</sc-for>
+</div>
+<sc-if value="{{isVideo}}" hint-placeholder-val="{{ false }}">
+<a href="Video.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; background: #A78BFA; color: #0A0A0A; font-size: 14px; font-weight: 600">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>Watch &amp; write</a>
+</sc-if>
+<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #1A1A1A; padding-top: 14px">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9A9A9A">On this canvas</span>
+<sc-for list="{{onCanvas}}" as="o" hint-placeholder-count="4">
+<button onClick="{{o.pick}}" style="display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 8px; background: {{o.bg}}; font-size: 13px; color: #D6D6D6">
+<span style="width: 6px; height: 6px; border-radius: 3px; background: {{o.dot}}"></span><span style="flex: 1">{{o.label}}</span></button>
+</sc-for>
+</div>
+<a href="Journal.dc.html" style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; background: #0D0D0D; border: 1px solid #1C1C1C; font-size: 13px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>
+<span style="flex: 1">Mentioned in: Dear God — Dec 6</span></a>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"enum","options":["sepia","white","black"],"default":"white"},"pattern":{"editor":"enum","options":["dotted","lined","grid","blank"],"default":"dotted"},"$preview":{"width":1280,"height":800}}'>
+var PAPERS = {
+  sepia: { page: '#F3E9D2', card: '#FBF5E8', ink: '#3B2A18', text: '#2E2418', muted: '#6B5A43', rule: '#E0D0B0', dot: '#C4AE85', edge: '#D6C8AC', accent: '#8A4A1F', hl: '#F2C75C80', light: true },
+  white: { page: '#FFFFFF', card: '#F7F6F2', ink: '#1E2B47', text: '#1F1E1B', muted: '#66625A', rule: '#E6E2D8', dot: '#C9C4B8', edge: '#DCD8CE', accent: '#6D4FC2', hl: '#F6D36599', light: true },
+  black: { page: '#0B0B0C', card: '#151517', ink: '#ECE6D6', text: '#EDEDED', muted: '#9A9A9A', rule: '#1F1F23', dot: '#34343A', edge: '#26262B', accent: '#B9A2FF', hl: '#8A6D1AAA', light: false }
+};
+var SWATCH = { sepia: '#EBDDBF', white: '#FFFFFF', black: '#0B0B0C' };
+var TAGS = { sermon: ['#1A5F92', '#8CC4F2'], rest: ['#0C625C', '#6FD6CB'], trust: ['#276A44', '#86D9A8'], verse: ['#276A44', '#86D9A8'], excerpt: ['#7A4F0F', '#E8B871'], todo: ['#962E6F', '#F49AD0'], prayer: ['#6D4FC2', '#B9A2FF'], video: ['#A23328', '#F59A8E'], group: ['#4B5563', '#C3C8D0'] };
+function col(n, light) { return (TAGS[n] || ['#555555', '#BBBBBB'])[light ? 0 : 1]; }
+function chip(n) { var c = col(n, false); return { name: n, fg: c, bg: c + '1F' }; }
+var ITEMS = {
+  e1: { label: 'Title', kind: 'Handwriting', text: 'Be still — Psalm 46 · Sunday service, Nov 30', tags: ['sermon'], sugg: ['rest'], dot: 'sermon' },
+  e2: { label: 'Point 1', kind: 'Handwriting', text: "1. Stillness isn't doing nothing. It's trusting.", tags: ['trust'], sugg: ['sermon'], dot: 'trust' },
+  e3: { label: 'Point 2', kind: 'Handwriting', text: '2. “Be still” = let go, stop striving (v. 10)', tags: ['rest'], sugg: ['trust'], dot: 'rest' },
+  e4: { label: 'Point 3', kind: 'Handwriting', text: '3. God is our refuge, a present help in trouble (v. 1)', tags: [], sugg: ['trust', 'prayer'], dot: 'trust' },
+  e5: { label: 'Psalm 46:10', kind: 'Verse card', text: 'Psalm 46:10 (KJV), found from your note “v. 10”', tags: ['verse'], sugg: ['rest'], dot: 'verse' },
+  e9: { label: 'Sunday livestream', kind: 'YouTube video', text: 'Sunday livestream — Be still · 48:10 · 2 timestamped notes', tags: ['video', 'sermon'], sugg: ['rest'], dot: 'video', video: true },
+  e6: { label: 'Apply', kind: 'Handwriting', text: 'Apply: 10 minutes of silence before I journal.', tags: [], sugg: ['todo', 'prayer'], dot: 'todo' },
+  e8: { label: 'Page tags', kind: 'Handwritten tags', text: 'Recognized as tags for this whole canvas: #sermon #rest', tags: ['sermon', 'rest'], sugg: [], dot: 'sermon' },
+  e7: { label: 'Web excerpt', kind: 'Web excerpt', text: '“Rest is not the reward after the work. It is the place we work from.”', tags: ['excerpt', 'rest'], sugg: ['sermon'], dot: 'excerpt' },
+  e10: { label: 'Small group questions', kind: 'Handwriting', text: 'Small group questions: What keeps me from being still? Where am I striving instead of trusting?', tags: ['group'], sugg: ['sermon'], dot: 'group' },
+  e11: { label: 'Prayer', kind: 'Handwriting', text: 'Prayer: Lord, teach me to be still and to know You are God.', tags: ['prayer'], sugg: ['rest'], dot: 'prayer' }
+};
+function pattern(kind, p) {
+  if (kind === 'lined') return { img: 'repeating-linear-gradient(to bottom, transparent 0 39px, ' + p.rule + ' 39px 40px)', size: 'auto' };
+  if (kind === 'dotted') return { img: 'radial-gradient(' + p.dot + ' 1.3px, transparent 1.8px)', size: '24px 24px' };
+  if (kind === 'grid') return { img: 'linear-gradient(' + p.rule + ' 1px, transparent 1px), linear-gradient(90deg, ' + p.rule + ' 1px, transparent 1px)', size: '24px 24px' };
+  return { img: 'none', size: 'auto' };
+}
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { paper: null, pattern: null, mode: 'ink', sel: 'e9', tags: {} }; }
+  renderVals() {
+    var self = this, s = this.state;
+    var pk = s.paper || this.props.paper || 'white';
+    var p = PAPERS[pk];
+    var qk = s.pattern || this.props.pattern || 'dotted';
+    var pt = pattern(qk, p);
+    var isInk = s.mode === 'ink';
+    var ring = {}, fill = {}, pick = {};
+    Object.keys(ITEMS).forEach(function (k) {
+      var on = k === s.sel;
+      ring[k] = on ? p.accent : 'transparent';
+      fill[k] = on ? p.accent + '12' : 'transparent';
+      pick[k] = function () { self.setState({ sel: k }); };
+    });
+    var it = ITEMS[s.sel];
+    var cur = s.tags[s.sel] || it.tags;
+    var setTags = function (arr) { var x = Object.assign({}, s.tags); x[s.sel] = arr; self.setState({ tags: x }); };
+    return {
+      p: p, pImg: pt.img, pSize: pt.size,
+      papers: ['sepia', 'white', 'black'].map(function (k) {
+        return { swatch: SWATCH[k], ring: k === pk ? '#A78BFA' : 'transparent', pressed: k === pk ? 'true' : 'false',
+          label: k.charAt(0).toUpperCase() + k.slice(1) + ' paper', pick: function () { self.setState({ paper: k }); } };
+      }),
+      patterns: ['dotted', 'lined', 'grid', 'blank'].map(function (k) {
+        var on = k === qk;
+        return { label: k.charAt(0).toUpperCase() + k.slice(1), pressed: on ? 'true' : 'false', bg: on ? '#1F1F1F' : 'transparent', fg: on ? '#FFFFFF' : '#9A9A9A',
+          pick: function () { self.setState({ pattern: k }); } };
+      }),
+      isInk: isInk, isText: !isInk,
+      setInk: function () { self.setState({ mode: 'ink' }); },
+      setText: function () { self.setState({ mode: 'text' }); },
+      inkBg: isInk ? '#1F1F1F' : 'transparent', inkFg: isInk ? '#FFFFFF' : '#9A9A9A',
+      textBg: isInk ? 'transparent' : '#1F1F1F', textFg: isInk ? '#9A9A9A' : '#FFFFFF',
+      ring: ring, fill: fill, pick: pick,
+      verseC: col('verse', p.light), clipC: col('excerpt', p.light), sermonC: col('sermon', p.light), restC: col('rest', p.light),
+      selKind: it.kind, selText: it.text, isVideo: !!it.video,
+      selTags: cur.map(function (n) { return Object.assign(chip(n), { label: 'Remove tag ' + n, remove: function () { setTags(cur.filter(function (x) { return x !== n; })); } }); }),
+      sugg: it.sugg.filter(function (n) { return cur.indexOf(n) < 0; }).map(function (n) { return Object.assign(chip(n), { label: 'Add tag ' + n, add: function () { setTags(cur.concat([n])); } }); }),
+      onCanvas: ['e9', 'e5', 'e7', 'e10', 'e11'].map(function (k) {
+        return { label: ITEMS[k].label, dot: col(ITEMS[k].dot, false), bg: k === s.sel ? '#161616' : 'transparent', pick: pick[k] };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

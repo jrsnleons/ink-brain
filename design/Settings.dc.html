@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&amp;family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; display: flex; background: #000000; color: #EDEDED; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<dc-import name="Rail" active="settings" hint-size="220px,800px"></dc-import>
+<main style="flex: 1; min-width: 0; padding: 26px 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; overflow: auto">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 32px">Settings</h1>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+<section style="display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 16px; background: #0A0A0A; border: 1px solid #1F1F1F">
+<h2 style="margin: 0 0 6px; font-family: Newsreader, Georgia, serif; font-size: 18px; font-weight: 600">{{g.title}}</h2>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<button onClick="{{r.toggle}}" role="switch" aria-checked="{{r.checked}}" style="display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 4px 0">
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 500">{{r.label}}</span>
+<span style="font-size: 12px; line-height: 17px; color: #9A9A9A">{{r.hint}}</span>
+</span>
+<span style="width: 44px; height: 26px; flex-shrink: 0; border-radius: 13px; background: {{r.bg}}; display: flex; align-items: center; padding: 3px; box-sizing: border-box; justify-content: {{r.justify}}"><span style="width: 20px; height: 20px; border-radius: 10px; background: #FFFFFF"></span></span>
+</button>
+</sc-for>
+<sc-if value="{{g.isPaper}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; min-height: 48px">
+<span style="flex: 1; font-size: 14px; font-weight: 500">Default paper colour</span>
+<sc-for list="{{papers}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-label="{{o.label}}" aria-pressed="{{o.pressed}}" style="width: 30px; height: 30px; border-radius: 15px; background: {{o.swatch}}; border: 2px solid {{o.ring}}; box-shadow: inset 0 0 0 1px #3A3A3A"></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{g.isBible}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+<div role="group" aria-label="Bible translation" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #000000; border: 1px solid #1F1F1F">
+<sc-for list="{{bibles}}" as="b" hint-placeholder-count="3">
+<button onClick="{{b.pick}}" aria-pressed="{{b.pressed}}" style="flex: 1; height: 36px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 500; background: {{b.bg}}; color: {{b.fg}}">{{b.label}}</button>
+</sc-for>
+</div>
+<span style="font-size: 12px; line-height: 17px; color: #9A9A9A">Verses come from bolls.life, which has many translations. Verse cards, search and the verse of the day use the one you pick.</span>
+</div>
+</sc-if>
+<sc-if value="{{g.isBackup}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 8px; padding-top: 6px">
+<button style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 10px; background: #A78BFA; color: #0A0A0A; font-size: 14px; font-weight: 600">Export to Obsidian</button>
+<button style="flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; border: 1px solid #2A2A2A; font-size: 14px">Download everything</button>
+</div>
+<span style="font-size: 12px; line-height: 17px; color: #9A9A9A; padding-top: 4px">Markdown files with your tags, links and the original handwriting images. Your notes are never locked in.</span>
+</sc-if>
+<sc-if value="{{g.isAI}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: #000000; border: 1px solid #1F1F1F">
+<span style="flex: 1; font-size: 13px; color: #CFCFCF">This month: 212 pages read</span>
+<span style="font-size: 13px; font-weight: 600; color: #A78BFA">≈ $0.09</span>
+</div>
+</sc-if>
+</section>
+</sc-for>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+var SWATCH = { sepia: '#EBDDBF', white: '#FFFFFF', black: '#0B0B0C' };
+var GROUPS = [
+  { id: 'privacy', title: 'Privacy & lock', rows: [
+    { id: 'lock', label: 'Lock the app', hint: 'Fingerprint or PIN when you open Inkbrain', on: true },
+    { id: 'jlock', label: 'Lock the journal separately', hint: 'Even if someone has the app open, prayers stay closed', on: true },
+    { id: 'ask', label: 'Ask before AI reads journal pages', hint: 'Sermon and quick notes are read automatically', on: false },
+    { id: 'hide', label: 'Hide journal previews on Home', hint: 'Show the title only, not your words', on: false }
+  ] },
+  { id: 'ai', title: 'Handwriting AI', rows: [
+    { id: 'read', label: 'Read my handwriting', hint: 'Turns ink into searchable text in the background', on: true },
+    { id: 'reread', label: 'Re-read hard pages with a stronger model', hint: 'Uses Sonnet when Haiku is unsure. Costs a little more', on: true },
+    { id: 'sugg', label: 'Suggest tags', hint: 'Suggestions only. Nothing is tagged without you', on: true },
+    { id: 'verse', label: 'Find Bible verses in my writing', hint: 'Spots references like “v. 10” or “Ps 46”', on: true }
+  ] },
+  { id: 'paper', title: 'Paper & pen', rows: [
+    { id: 'palm', label: 'Palm rejection', hint: 'Only the M-Pencil writes. Your hand can rest on the screen', on: true },
+    { id: 'pressure', label: 'Pressure-sensitive ink', hint: 'Lines get thicker when you press harder', on: true },
+    { id: 'shapes', label: 'Straighten shapes', hint: 'Hold at the end of a stroke to make a clean box or arrow', on: false }
+  ] },
+  { id: 'video', title: 'Videos', rows: [
+    { id: 'captions', label: 'Save captions with videos', hint: 'Makes what the preacher said searchable', on: true },
+    { id: 'resume', label: 'Resume where I stopped', hint: 'Shows on Home as Continue watching', on: true }
+  ] },
+  { id: 'bible', title: 'Bible · from bolls.life', rows: [
+    { id: 'votd', label: 'Verse of the day on Home', hint: 'With a button to journal about it', on: true },
+    { id: 'onday', label: 'On this day', hint: 'Shows what you wrote on this date in past years', on: true }
+  ] },
+  { id: 'backup', title: 'Backup & export', rows: [
+    { id: 'auto', label: 'Weekly backup file', hint: 'Saved to your tablet storage every Sunday night', on: true }
+  ] }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { t: {}, paper: 'sepia', bible: 'KJV' }; }
+  renderVals() {
+    var self = this, s = this.state;
+    return {
+      groups: GROUPS.map(function (g) {
+        return { title: g.title, isPaper: g.id === 'paper', isBible: g.id === 'bible', isBackup: g.id === 'backup', isAI: g.id === 'ai',
+          rows: g.rows.map(function (r) {
+            var on = s.t[r.id] !== undefined ? s.t[r.id] : r.on;
+            return { label: r.label, hint: r.hint, checked: on ? 'true' : 'false', bg: on ? '#A78BFA' : '#3A3A3A', justify: on ? 'flex-end' : 'flex-start',
+              toggle: function () { var x = Object.assign({}, s.t); x[r.id] = !on; self.setState({ t: x }); } };
+          }) };
+      }),
+      papers: ['sepia', 'white', 'black'].map(function (k) {
+        return { swatch: SWATCH[k], ring: k === s.paper ? '#A78BFA' : 'transparent', pressed: k === s.paper ? 'true' : 'false',
+          label: k.charAt(0).toUpperCase() + k.slice(1) + ' paper', pick: function () { self.setState({ paper: k }); } };
+      }),
+      bibles: ['KJV', 'NKJV', 'NIV', 'ESV', 'NLT'].map(function (k) {
+        var on = k === s.bible;
+        return { label: k, pressed: on ? 'true' : 'false', bg: on ? '#1F1F1F' : 'transparent', fg: on ? '#FFFFFF' : '#9A9A9A', pick: function () { self.setState({ bible: k }); } };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
