@@ -4,10 +4,13 @@ import type { BibleTranslation, VerseRefInput } from "@/lib/data/types";
 
 export type { BibleTranslation };
 
+/**
+ * Translations offered in the app. NIV is deliberately absent: bolls.life no longer
+ * serves it (it returns a notice instead of verses, checked live on 2026-12-06).
+ */
 export const TRANSLATIONS: { id: BibleTranslation; label: string }[] = [
   { id: "KJV", label: "King James Version" },
   { id: "NKJV", label: "New King James Version" },
-  { id: "NIV", label: "New International Version" },
   { id: "ESV", label: "English Standard Version" },
   { id: "NLT", label: "New Living Translation" },
 ];

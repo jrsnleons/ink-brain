@@ -44,6 +44,13 @@ export function parsePassageParams(p: URLSearchParams): { t: BibleTranslation; r
   return { t, ref: { book: b, chapter: c, verse_from: v1, verse_to: v2 } };
 }
 
+/** bolls.life returns a notice instead of verses for translations it can no longer serve. */
+export function looksLikeUnavailableNotice(verses: { text: string }[]): boolean {
+  if (verses.length === 0) return false;
+  const first = verses[0].text;
+  return /prohibited me from using/i.test(first) || (verses.length > 1 && first.length > 300 && verses.every((v) => v.text === first));
+}
+
 /** Normalise whatever bolls.life returned into sorted, cleaned verses. */
 export function normalizeRows(data: unknown): PassageVerse[] {
   const rows = Array.isArray(data) ? data : [];
@@ -93,7 +100,9 @@ export async function fetchPassage(
   } finally {
     clearTimeout(timer);
   }
-  const verses = sliceVerses(normalizeRows(data), ref.verse_from, ref.verse_to);
+  const all = normalizeRows(data);
+  if (looksLikeUnavailableNotice(all)) throw new PassageError(`${t} is not available from bolls.life`, 502);
+  const verses = sliceVerses(all, ref.verse_from, ref.verse_to);
   if (verses.length === 0) throw new PassageError("Passage not found", 404);
   return { ref, translation: t, label: formatRef(ref), verses };
 }

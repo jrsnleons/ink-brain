@@ -104,3 +104,18 @@ describe("verse of the day", () => {
     expect(seen.size).toBe(100);
   });
 });
+
+import { looksLikeUnavailableNotice } from "./passage";
+import { TRANSLATIONS } from "./types";
+import { describe as d2, it as i2, expect as e2 } from "vitest";
+
+d2("unavailable translations", () => {
+  i2("detects the bolls.life notice instead of verses", () => {
+    const notice = "Biblica, Inc. has prohibited me from using the NIV translation; ".repeat(8);
+    e2(looksLikeUnavailableNotice([{ text: notice }, { text: notice }])).toBe(true);
+    e2(looksLikeUnavailableNotice([{ text: "The LORD is my shepherd; I shall not want." }])).toBe(false);
+  });
+  i2("does not offer NIV", () => {
+    e2(TRANSLATIONS.map((t) => t.id)).not.toContain("NIV");
+  });
+});
