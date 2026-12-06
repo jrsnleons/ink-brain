@@ -7,7 +7,7 @@ export type InkTool = "pen" | "highlighter";
 export type Stroke = {
   id: string;
   tool: InkTool;
-  /** CSS colour. Pen strokes may use the paper's ink colour. */
+  /** CSS colour, or the token 'ink' meaning the current paper's ink colour (resolved at draw time; 'accent' likewise means the paper accent). */
   color: string;
   /** Base width in page units before pressure is applied. */
   size: number;

@@ -1,7 +1,32 @@
 import { getStroke } from "perfect-freehand";
+import { PAPERS, type PaperId } from "@/lib/paper";
 import type { Stroke } from "./types";
 
+/** Colour tokens stored in strokes; resolved against the note's paper at draw time. */
+export const INK_TOKEN = "ink";
+export const ACCENT_TOKEN = "accent";
+
+/** Resolve a stored stroke colour: "ink" and "accent" follow the paper, anything else is literal. */
+export function resolveColor(color: string, paper: PaperId): string {
+  if (color === INK_TOKEN) return PAPERS[paper].ink;
+  if (color === ACCENT_TOKEN) return PAPERS[paper].accent;
+  return color;
+}
+
+/** Mix a #rrggbb colour toward white by `amount` (0..1). Other formats pass through. */
+export function lighten(color: string, amount: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const ch = (v: number) => Math.round(v + (255 - v) * amount);
+  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+}
+
+/** Highlighter on light papers: translucent multiply. */
 export const HIGHLIGHTER_ALPHA = 0.35;
+/** Highlighter on black paper: stronger, lightened, screen-blended so it still reads as a marker. */
+export const HIGHLIGHTER_ALPHA_DARK = 0.7;
+export const HIGHLIGHTER_DARK_LIGHTEN = 0.3;
 /** Pen base sizes (page units) for the three toolbar steps. */
 export const PEN_SIZES = [3, 5, 8] as const;
 /** Highlighter widths (page units) for the three toolbar steps. */
@@ -54,18 +79,27 @@ export function traceOutline(ctx: CanvasRenderingContext2D, outline: number[][])
 }
 
 export interface DrawOpts {
-  /** True on the black paper: highlighter uses additive blending there. */
-  dark: boolean;
+  /** The note's paper: resolves colour tokens and picks the highlighter blend. */
+  paper: PaperId;
 }
 
 /** Draw one stroke. The ctx transform must already map page units to pixels. */
 export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke, opts: DrawOpts): void {
   if (stroke.points.length === 0) return;
   ctx.save();
-  ctx.fillStyle = stroke.color;
+  const color = resolveColor(stroke.color, opts.paper);
   if (stroke.tool === "highlighter") {
-    ctx.globalAlpha = HIGHLIGHTER_ALPHA;
-    ctx.globalCompositeOperation = opts.dark ? "lighter" : "multiply";
+    if (opts.paper === "black") {
+      ctx.fillStyle = lighten(color, HIGHLIGHTER_DARK_LIGHTEN);
+      ctx.globalAlpha = HIGHLIGHTER_ALPHA_DARK;
+      ctx.globalCompositeOperation = "screen";
+    } else {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = HIGHLIGHTER_ALPHA;
+      ctx.globalCompositeOperation = "multiply";
+    }
+  } else {
+    ctx.fillStyle = color;
   }
   traceOutline(ctx, getOutline(stroke));
   ctx.fill();

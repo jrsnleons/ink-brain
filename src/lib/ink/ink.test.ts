@@ -3,7 +3,8 @@ import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory 
 import { distToSegment, hitStrokes, hitStrokesAlong } from "./erase";
 import { simplifyPoints } from "./simplify";
 import { dotPoints, gridLines, ruleYs } from "./pattern";
-import { getOutline, hasRealPressure } from "./render";
+import { getOutline, hasRealPressure, lighten, resolveColor } from "./render";
+import { PAPERS } from "@/lib/paper";
 import type { InkPoint, Stroke } from "./types";
 
 const pt = (x: number, y: number, pressure = 0.5): InkPoint => ({ x, y, pressure, t: 0 });
@@ -108,5 +109,38 @@ describe("render outline", () => {
   it("highlighter ignores pressure", () => {
     const h = (p: number): Stroke => ({ ...line(p), tool: "highlighter", size: 18 });
     expect(Math.abs(width(h(0.9)) - width(h(0.2)))).toBeLessThan(0.5);
+  });
+});
+
+describe("resolveColor", () => {
+  it("resolves the ink token to each paper's ink colour", () => {
+    expect(resolveColor("ink", "sepia")).toBe(PAPERS.sepia.ink);
+    expect(resolveColor("ink", "white")).toBe(PAPERS.white.ink);
+    expect(resolveColor("ink", "black")).toBe(PAPERS.black.ink);
+  });
+  it("resolves the accent token to the paper accent", () => {
+    expect(resolveColor("accent", "sepia")).toBe(PAPERS.sepia.accent);
+    expect(resolveColor("accent", "black")).toBe(PAPERS.black.accent);
+  });
+  it("leaves literal colours alone on every paper", () => {
+    for (const paper of ["sepia", "white", "black"] as const) {
+      expect(resolveColor("#E5484D", paper)).toBe("#E5484D");
+      expect(resolveColor("rgb(1, 2, 3)", paper)).toBe("rgb(1, 2, 3)");
+    }
+  });
+  it("keeps default ink light on black paper and dark on sepia", () => {
+    const lum = (hex: string) => {
+      const n = parseInt(hex.slice(1), 16);
+      return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    };
+    expect(lum(resolveColor("ink", "black"))).toBeGreaterThan(0.7);
+    expect(lum(resolveColor("ink", "sepia"))).toBeLessThan(0.3);
+  });
+});
+
+describe("lighten", () => {
+  it("mixes toward white and ignores non-hex input", () => {
+    expect(lighten("#000000", 0.5)).toBe("rgb(128, 128, 128)");
+    expect(lighten("red", 0.5)).toBe("red");
   });
 });

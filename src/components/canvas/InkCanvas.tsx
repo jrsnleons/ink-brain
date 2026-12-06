@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
-import { drawStroke, drawStrokes } from "@/lib/ink/render";
+import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
 import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
 import { simplifyPoints } from "@/lib/ink/simplify";
 
@@ -77,7 +77,6 @@ export function InkCanvas(props: InkCanvasProps) {
   });
 
   const scale = cssWidth / PAGE_WIDTH;
-  const dark = paper === "black";
 
   // Track the container width.
   useEffect(() => {
@@ -125,10 +124,10 @@ export function InkCanvas(props: InkCanvasProps) {
       const ctx = prepare(c);
       if (!c || !ctx) return;
       ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
-      drawStrokes(ctx, list, { dark });
+      drawStrokes(ctx, list, { paper });
       drawnRef.current = list;
     },
-    [prepare, dark],
+    [prepare, paper],
   );
 
   // Committed ink.
@@ -138,10 +137,10 @@ export function InkCanvas(props: InkCanvasProps) {
     redrawInk(strokes);
   }, [cssWidth, strokes, redrawInk]);
 
-  // Re-draw when paper changes (highlighter blend depends on it).
+  // Re-draw when paper changes (ink tokens and the highlighter blend depend on it).
   useEffect(() => {
     if (cssWidth > 0) redrawInk(propsRef.current.strokes);
-  }, [dark, cssWidth, redrawInk]);
+  }, [paper, cssWidth, redrawInk]);
 
   const paintLive = useCallback(() => {
     rafRef.current = 0;
@@ -176,7 +175,7 @@ export function InkCanvas(props: InkCanvasProps) {
         size: strokeSize(a.mode, p),
         points: a.points,
       },
-      { dark: p.paper === "black" },
+      { paper: p.paper },
     );
   }, [prepare, redrawInk]);
 
@@ -314,7 +313,7 @@ export function InkCanvas(props: InkCanvasProps) {
         points: simplifyPoints(a.points, 0.5),
       };
       const ctx = prepare(inkRef.current);
-      if (ctx) drawStroke(ctx, stroke, { dark: p.paper === "black" });
+      if (ctx) drawStroke(ctx, stroke, { paper: p.paper });
       const next = [...p.strokes, stroke];
       drawnRef.current = next;
       p.onChange(next);
@@ -356,7 +355,7 @@ export function InkCanvas(props: InkCanvasProps) {
 
 function strokeColor(mode: Mode, p: InkCanvasProps): string {
   if (p.color) return p.color;
-  return mode === "highlighter" ? HIGHLIGHT_DEFAULT : PAPERS[p.paper].ink;
+  return mode === "highlighter" ? HIGHLIGHT_DEFAULT : INK_TOKEN;
 }
 
 function strokeSize(mode: Mode, p: InkCanvasProps): number {

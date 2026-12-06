@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth";
 import { getStore, type Note, type NotesStore } from "@/lib/data";
 import type { PaperId, PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
@@ -17,21 +18,8 @@ import {
 } from "@/lib/ink/history";
 import { InkCanvas, type CanvasTool } from "./InkCanvas";
 import { Toolbar, colorFor, sizeFor } from "./Toolbar";
-import { createDevStore } from "./devStore";
 
 const SAVE_DELAY = 800;
-
-let cachedStore: NotesStore | null = null;
-function resolveStore(): NotesStore {
-  if (cachedStore) return cachedStore;
-  try {
-    cachedStore = getStore();
-  } catch (err) {
-    console.warn("getStore() unavailable, using in-memory dev store", err);
-    cachedStore = createDevStore();
-  }
-  return cachedStore;
-}
 
 type Pages = Stroke[][];
 type SaveState = "saved" | "saving" | "error";
@@ -44,6 +32,7 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
 }
 
 export function NoteEditor({ noteId }: { noteId: string }) {
+  const { status: authStatus } = useAuth();
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
   const [hist, setHist] = useState<History<Pages> | null>(null);
@@ -70,11 +59,13 @@ export function NoteEditor({ noteId }: { noteId: string }) {
 
   // Load.
   useEffect(() => {
+    // Wait for auth so getStore() returns the right store (Supabase vs local).
+    if (authStatus === "loading") return;
     let cancelled = false;
     noteIdRef.current = noteId;
     (async () => {
       try {
-        const store = resolveStore();
+        const store = getStore();
         storeRef.current = store;
         const n = await store.getNote(noteId);
         if (cancelled) return;
@@ -107,7 +98,7 @@ export function NoteEditor({ noteId }: { noteId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [noteId]);
+  }, [noteId, authStatus]);
 
   const doFlush = useCallback(async () => {
     const store = storeRef.current;

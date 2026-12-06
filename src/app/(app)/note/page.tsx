@@ -22,7 +22,7 @@ function NoteRoute() {
 
 export default function NotePage() {
   return (
-    <div className="flex h-dvh min-h-0 flex-col bg-black">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-black">
       <Suspense fallback={<div className="flex-1 bg-black" />}>
         <NoteRoute />
       </Suspense>
