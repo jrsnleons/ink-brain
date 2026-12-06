@@ -32,6 +32,7 @@ The Anthropic API key stays on the server. Never ship it in the client or the AP
 - Paper patterns: lined, dotted, grid, blank.
 - Fonts: Inter (UI), Newsreader (headings and text view), Caveat (stand-in for ink in mockups only).
 - Touch targets at least 44px. Visible focus rings.
+- **Every text box can be written into with the pen** (use `HwInput` / `HwTextarea` from `src/components/handwriting`). A pen touch opens a writing strip that converts to text; a finger or mouse uses the normal keyboard. Password fields are keyboard only.
 
 ## Data model (first draft)
 - `notebooks`: id, name, default_paper, default_pattern
