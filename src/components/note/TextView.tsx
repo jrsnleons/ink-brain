@@ -1,10 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import type { Block, Link, Note, Tag } from "@/lib/data";
+import type { BibleTranslation, Block, Link, Note, Tag, VerseRef } from "@/lib/data";
 import { PAPERS } from "@/lib/paper";
 import { normalizeTagName } from "@/lib/blocks";
 import { ConvertIcon, LinkIcon, PlusSmallIcon, TagIcon } from "./noteIcons";
+import { PrayerBadge, PrayerHint, paperTone } from "./PrayerControls";
+import { VerseList } from "./VerseList";
 
 /** Extends a small chip's touch target to 44px without changing how it looks. */
 const HIT = "relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']";
@@ -49,6 +51,11 @@ export interface TextViewProps {
   links: Link[];
   selectedId: string | null;
   readingPage: number | null;
+  verseRefs: Record<string, VerseRef[]>;
+  translation: BibleTranslation;
+  categories: string[];
+  onTrackPrayer(blockId: string, category: string | null): void;
+  onDismissPrayer(blockId: string): void;
   onOpenBlock(id: string): void;
   onSetText(id: string, text: string): void;
   onAccept(blockId: string, name: string): void;
@@ -58,6 +65,7 @@ export interface TextViewProps {
 export function TextView(p: TextViewProps) {
   const paper = PAPERS[p.note.paper];
   const tagById = new Map(p.tags.map((t) => [t.id, t]));
+  const tone = paperTone(p.note.paper);
   const cardStyle = {
     background: paper.page,
     color: paper.ink,
@@ -165,6 +173,27 @@ export function TextView(p: TextViewProps) {
                           )}
                         </div>
                       )}
+                      {(b.is_prayer || b.suggested_prayer) && (
+                        <div className="flex flex-wrap items-center gap-2 pb-1.5 pt-1">
+                          {b.is_prayer ? (
+                            <PrayerBadge tone={tone} />
+                          ) : (
+                            <PrayerHint
+                              categories={p.categories}
+                              tone={tone}
+                              onTrack={(c) => p.onTrackPrayer(b.id, c)}
+                              onDismiss={() => p.onDismissPrayer(b.id)}
+                            />
+                          )}
+                        </div>
+                      )}
+                      <VerseList
+                        refs={p.verseRefs[b.id] ?? []}
+                        translation={p.translation}
+                        paper={p.note.paper}
+                        accent={paper.accent}
+                        fg={paper.ink}
+                      />
                     </div>
                     <button
                       type="button"

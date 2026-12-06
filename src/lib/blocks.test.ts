@@ -64,3 +64,15 @@ describe("tags", () => {
     expect(tagColor({ name: "x", color: "#112233" })).toBe("#112233");
   });
 });
+
+describe("matchBlocks prayer hint", () => {
+  const old = [{ ...block("a", { x: 0, y: 0, w: 100, h: 40 }), is_prayer: true }, block("b", { x: 0, y: 100, w: 100, h: 40 })];
+  it("passes the prayer hint on, but not for a block that is already tracked", () => {
+    const out = matchBlocks(old, [
+      { bbox: { x: 0, y: 0, w: 100, h: 40 }, text: "tracked", suggested_tags: [], prayer_request: true },
+      { bbox: { x: 0, y: 100, w: 100, h: 40 }, text: "maybe", suggested_tags: [], prayer_request: true },
+      { bbox: { x: 0, y: 300, w: 100, h: 40 }, text: "plain", suggested_tags: [] },
+    ]);
+    expect(out.map((b) => b.suggested_prayer)).toEqual([false, true, false]);
+  });
+});

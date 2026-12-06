@@ -1,12 +1,32 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getKnowledgeStore, getStore, type Block, type Link, type Tag } from "@/lib/data";
+import {
+  getKnowledgeStore,
+  getPrayerStore,
+  getStore,
+  type BibleTranslation,
+  type Block,
+  type Link,
+  type Tag,
+  type VerseRef,
+} from "@/lib/data";
 import { normalizeTagName } from "@/lib/blocks";
+import { findVerseRefs } from "@/lib/bible/parse";
+import { sameRefs, uniqueRefs } from "@/lib/journal";
 
 export type TagWithCount = Tag & { count: number };
 
 export interface Knowledge {
+  /** Verse references per block id */
+  verseRefs: Record<string, VerseRef[]>;
+  translation: BibleTranslation;
+  /** Prayer categories already in use */
+  categories: string[];
+  /** Find verse references in these blocks' text and store them (only when they changed). */
+  syncVerseRefs(blocks: { id: string; text: string }[]): Promise<void>;
+  trackPrayer(blockId: string, category: string | null): Promise<void>;
+  dismissPrayer(blockId: string): Promise<void>;
   blocks: Block[];
   /** tag ids per block id */
   blockTags: Record<string, string[]>;
@@ -34,6 +54,9 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
   const [tags, setTags] = useState<TagWithCount[]>([]);
   const [links, setLinks] = useState<Link[]>([]);
   const [linkTitles, setLinkTitles] = useState<Record<string, string>>({});
+  const [verseRefs, setVerseRefs] = useState<Record<string, VerseRef[]>>({});
+  const [translation, setTranslation] = useState<BibleTranslation>("NKJV");
+  const [categories, setCategories] = useState<string[]>([]);
 
   const blocksRef = useRef<Block[]>([]);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -64,6 +87,18 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     const ids = [...new Set(l.flatMap((x) => (x.to_note_id ? [x.to_note_id] : [])))];
     const notes = await Promise.all(ids.map((id) => getStore().getNote(id).catch(() => null)));
     setLinkTitles(Object.fromEntries(ids.map((id, i) => [id, notes[i]?.title || "Untitled"])));
+    // Phase 3: verse references, prayer categories and the Bible translation.
+    const pstore = getPrayerStore();
+    const [vr, cats, tr] = await Promise.all([
+      pstore.listVerseRefs(noteId).catch((): VerseRef[] => []),
+      pstore.listPrayerCategories().catch((): string[] => []),
+      pstore.getBibleTranslation().catch((): BibleTranslation => "NKJV"),
+    ]);
+    const byBlock: Record<string, VerseRef[]> = {};
+    for (const r of vr) (byBlock[r.block_id] ??= []).push(r);
+    setVerseRefs(byBlock);
+    setCategories(cats);
+    setTranslation(tr);
   }, [noteId]);
 
   useEffect(() => {
@@ -89,14 +124,45 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     [reload],
   );
 
-  const writeText = useCallback(async (blockId: string, text: string) => {
-    try {
-      await getKnowledgeStore().updateBlock(blockId, { text });
-    } catch (err) {
-      console.error(err);
-      notifyRef.current("Could not save your edit");
-    }
-  }, []);
+  const syncVerseRefs = useCallback(
+    async (list: { id: string; text: string }[]) => {
+      try {
+        const store = getPrayerStore();
+        const existing = await store.listVerseRefs(noteId);
+        let changed = false;
+        for (const b of list) {
+          const found = uniqueRefs(findVerseRefs(b.text));
+          const have = existing.filter((r) => r.block_id === b.id);
+          if (sameRefs(found, have)) continue;
+          await store.setBlockVerseRefs(b.id, found);
+          changed = true;
+        }
+        if (changed) {
+          const fresh = await store.listVerseRefs(noteId);
+          const byBlock: Record<string, VerseRef[]> = {};
+          for (const r of fresh) (byBlock[r.block_id] ??= []).push(r);
+          setVerseRefs(byBlock);
+        }
+      } catch (err) {
+        console.error("verse refs failed", err);
+      }
+    },
+    [noteId],
+  );
+
+  const writeText = useCallback(
+    async (blockId: string, text: string) => {
+      try {
+        await getKnowledgeStore().updateBlock(blockId, { text });
+      } catch (err) {
+        console.error(err);
+        notifyRef.current("Could not save your edit");
+        return;
+      }
+      await syncVerseRefs([{ id: blockId, text }]);
+    },
+    [syncVerseRefs],
+  );
 
   const setText = useCallback(
     (blockId: string, text: string) => {
@@ -166,6 +232,26 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     [run, reload],
   );
 
+  const trackPrayer = useCallback(
+    (blockId: string, category: string | null) =>
+      run(async () => {
+        const block = blockById(blockId);
+        if (!block) return;
+        await getPrayerStore().createPrayer({ text: block.text, block_id: blockId, category });
+        await reload();
+      }, "Could not track this prayer"),
+    [run, reload],
+  );
+
+  const dismissPrayer = useCallback(
+    (blockId: string) =>
+      run(async () => {
+        await getPrayerStore().dismissPrayerSuggestion(blockId);
+        await reload();
+      }, "Could not dismiss the suggestion"),
+    [run, reload],
+  );
+
   const removeTag = useCallback(
     (blockId: string, tagId: string) =>
       run(async () => {
@@ -217,6 +303,12 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
   );
 
   return {
+    verseRefs,
+    translation,
+    categories,
+    syncVerseRefs,
+    trackPrayer,
+    dismissPrayer,
     blocks,
     blockTags,
     tags,
