@@ -151,3 +151,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.apk.outputs.name }}
+
+      # Rolling "Latest APK" release so the newest build is always one tap away
+      # (direct .apk link, no zip). Uses the workflow's own GITHUB_TOKEN.
+      - name: Publish "Latest APK" release
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create apk-latest "${{ steps.apk.outputs.name }}#inkbrain-latest.apk" \
+            --target "${{ github.sha }}" \
+            --title "Latest APK (${{ github.ref_name }}, build ${{ github.run_number }})" \
+            --notes "Newest Inkbrain build for the MatePad Mini from \`${{ github.ref_name }}\` (${{ github.sha }}). Optimised release APK, no Google services. Download the .apk below and open it on the tablet." \
+            --prerelease
