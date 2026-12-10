@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { ReadPageError, ReadPageResponse, ReadQuality } from "@/lib/ai/types";
+import { splitReadLinks } from "@/lib/links/parse";
 
 export const MODELS: Record<ReadQuality, string> = {
   fast: "claude-haiku-5-5",
@@ -42,6 +43,8 @@ const OutputSchema = z.object({
       suggested_tags: z.array(z.string()),
       // A hint only: the UI shows it and the user decides. Never creates a prayer.
       prayer_request: z.boolean(),
+      // Titles the writer marked with double square brackets. A hint only: the UI offers each as a suggestion.
+      links: z.array(z.string()),
     }),
   ),
 });
@@ -120,6 +123,7 @@ Rules:
 - Ignore paper lines, dots and grid marks.
 - For each block, suggest 0 to 3 short lowercase tags describing its topic. Prefer names from the existing tags list when they fit; otherwise propose new ones. An empty list is fine.
 - For each block, set prayer_request to true ONLY when the block is the writer asking God for something, for themselves or for someone else (a petition or intercession), for example "Lord, please heal Mum's back" or "pray for Ana's exam". Set it to false for thanks, praise, reflections, sermon notes, Bible study, to-do lists and everything else. When unsure, false.
+- For each block, set links to the titles the writer marked as links by writing DOUBLE square brackets around them, like [[Sermon notes]] (use the words inside the brackets, without the brackets). Do this ONLY when double square brackets are clearly written. Never invent a link, never link a word because it looks like a note name, and a single bracket [like this] is not a link. Otherwise links is an empty list. In text, write the words without the brackets.
 - Coordinates are ABSOLUTE PIXELS in the image you see: x and y are the top-left corner of the block, w and h its width and height. The origin is the top-left of the image. Never normalise to 0-1000 or 0-1.
 - Do not comment on, summarise or answer the content. Output only the structured result.`;
 
@@ -129,6 +133,7 @@ This image is a single short handwritten entry for a text box (a title, search t
 Rules:
 - Transcribe faithfully. Keep the writer's own words and spelling. Mark a truly illegible word as [?].
 - Coordinates are ABSOLUTE PIXELS in the image you see: x and y are the top-left corner of the block, w and h its width and height. The origin is the top-left of the image.
+- links is always an empty list.
 - Do not comment on, summarise or answer the content. Output only the structured result.`;
 
 function userText(width: number, height: number, noteType: string, existingTags: string[]): string {
@@ -162,7 +167,12 @@ function mapBlocks(
 ): ReadPageResponse["blocks"] {
   const blocks: ReadPageResponse["blocks"] = [];
   for (const b of parsed.blocks) {
-    const text = b.text.trim();
+    const raw = b.text.trim();
+    if (!raw) continue;
+    // Written [[brackets]] never reach the stored text as a link: they become plain words plus a suggestion.
+    // (Text-box input keeps the brackets: the writer is typing a link into a paragraph.)
+    const split = line ? { text: raw, links: [] } : splitReadLinks(raw, b.links ?? []);
+    const text = split.text.trim();
     if (!text) continue;
     const x = clamp(Math.round(b.x), 0, width - 1);
     const y = clamp(Math.round(b.y), 0, height - 1);
@@ -174,6 +184,7 @@ function mapBlocks(
       // Text-box input never carries suggestions, whatever the model returned.
       suggested_tags: line ? [] : normaliseTags(b.suggested_tags),
       prayer_request: line ? false : b.prayer_request === true,
+      links: split.links,
     });
   }
   return blocks;

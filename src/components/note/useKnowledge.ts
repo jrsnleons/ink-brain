@@ -8,12 +8,21 @@ import {
   type BibleTranslation,
   type Block,
   type Link,
+  type Note,
   type Tag,
   type VerseRef,
 } from "@/lib/data";
 import { normalizeTagName } from "@/lib/blocks";
 import { findVerseRefs } from "@/lib/bible/parse";
 import { sameRefs, uniqueRefs } from "@/lib/journal";
+import {
+  acceptLinkSuggestion as acceptLinkSuggestionFor,
+  dismissLinkSuggestion as dismissLinkSuggestionFor,
+  linkBlockToNote,
+  syncBlockLinks,
+  unlinkBlockFromNote,
+  type LinkStore,
+} from "@/lib/links/service";
 
 export type TagWithCount = Tag & { count: number };
 
@@ -41,8 +50,12 @@ export interface Knowledge {
   dismissSuggestion(blockId: string, name: string): Promise<void>;
   removeTag(blockId: string, tagId: string): Promise<void>;
   addTag(blockId: string, rawName: string): Promise<void>;
-  addLink(blockId: string, noteId: string): Promise<void>;
+  /** Link a paragraph to a note: appends [[Title]] to its text and creates the link. */
+  linkNote(blockId: string, note: Note): Promise<void>;
   removeLink(linkId: string): Promise<void>;
+  /** The user accepted a "Link to “Title”?" suggestion (creates the note when it does not exist). */
+  acceptLinkSuggestion(blockId: string, title: string): Promise<void>;
+  dismissLinkSuggestion(blockId: string, title: string): Promise<void>;
 }
 
 const TEXT_DELAY = 600;
@@ -59,12 +72,21 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
   const [categories, setCategories] = useState<string[]>([]);
 
   const blocksRef = useRef<Block[]>([]);
+  /** Text of each block as last saved and synced to the links table (what the next edit is diffed against). */
+  const savedText = useRef(new Map<string, string>());
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingText = useRef(new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>());
   const notifyRef = useRef(notify);
   useEffect(() => {
     notifyRef.current = notify;
   });
+
+  const applyLinks = useCallback(async (l: Link[]) => {
+    setLinks(l);
+    const ids = [...new Set(l.flatMap((x) => (x.to_note_id ? [x.to_note_id] : [])))];
+    const notes = await Promise.all(ids.map((id) => getStore().getNote(id).catch(() => null)));
+    setLinkTitles(Object.fromEntries(ids.map((id, i) => [id, notes[i]?.title || "Untitled"])));
+  }, []);
 
   const reload = useCallback(async () => {
     const store = getKnowledgeStore();
@@ -77,16 +99,15 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     // Keep text the user is typing right now: the debounced write has not landed yet.
     const merged = b.map((x) => {
       const p = pendingText.current.get(x.id);
+      if (!p) savedText.current.set(x.id, x.text);
+      else if (!savedText.current.has(x.id)) savedText.current.set(x.id, x.text);
       return p ? { ...x, text: p.text } : x;
     });
     blocksRef.current = merged;
     setBlocks(merged);
     setBlockTagsState(bt);
     setTags(t);
-    setLinks(l);
-    const ids = [...new Set(l.flatMap((x) => (x.to_note_id ? [x.to_note_id] : [])))];
-    const notes = await Promise.all(ids.map((id) => getStore().getNote(id).catch(() => null)));
-    setLinkTitles(Object.fromEntries(ids.map((id, i) => [id, notes[i]?.title || "Untitled"])));
+    await applyLinks(l);
     // Phase 3: verse references, prayer categories and the Bible translation.
     const pstore = getPrayerStore();
     const [vr, cats, tr] = await Promise.all([
@@ -99,7 +120,7 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     setVerseRefs(byBlock);
     setCategories(cats);
     setTranslation(tr);
-  }, [noteId]);
+  }, [noteId, applyLinks]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -160,8 +181,19 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
         return;
       }
       await syncVerseRefs([{ id: blockId, text }]);
+      // [[wikilinks]] in the text drive the links table.
+      const prev = savedText.current.get(blockId) ?? "";
+      savedText.current.set(blockId, text);
+      try {
+        const store = getKnowledgeStore();
+        if (await syncBlockLinks(store as LinkStore, { id: blockId, note_id: noteId }, prev, text)) {
+          await applyLinks(await store.listLinks(noteId));
+        }
+      } catch (err) {
+        console.error("link sync failed", err);
+      }
     },
-    [syncVerseRefs],
+    [syncVerseRefs, noteId, applyLinks],
   );
 
   const setText = useCallback(
@@ -284,22 +316,66 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     [run, reload, noteId],
   );
 
-  const addLink = useCallback(
-    (blockId: string, toNoteId: string) =>
+  /** The block with any text still waiting to be saved, so link actions work on what the user sees. */
+  const freshBlock = async (blockId: string): Promise<Block | undefined> => {
+    await flushText();
+    return (await getKnowledgeStore().getBlocks([blockId]))[0];
+  };
+
+  const linkNote = useCallback(
+    (blockId: string, note: Note) =>
       run(async () => {
-        await getKnowledgeStore().createLink({ from_block_id: blockId, to_note_id: toNoteId, to_block_id: null });
+        const block = await freshBlock(blockId);
+        if (!block) return;
+        const text = await linkBlockToNote(getKnowledgeStore() as LinkStore, block, note);
+        savedText.current.set(blockId, text);
         await reload();
       }, "Could not add the link"),
-    [run, reload],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- freshBlock only uses stable callbacks
+    [run, reload, flushText],
   );
 
   const removeLink = useCallback(
     (linkId: string) =>
       run(async () => {
-        await getKnowledgeStore().deleteLink(linkId);
+        const store = getKnowledgeStore();
+        const link = links.find((l) => l.id === linkId);
+        if (!link) return;
+        const block = await freshBlock(link.from_block_id);
+        const title = link.to_note_id ? (await getStore().getNote(link.to_note_id))?.title ?? null : null;
+        if (block) {
+          await unlinkBlockFromNote(store as LinkStore, block, link, title);
+          savedText.current.delete(block.id);
+        } else await store.deleteLink(linkId);
         await reload();
       }, "Could not remove the link"),
-    [run, reload],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- freshBlock only uses stable callbacks
+    [run, reload, flushText, links],
+  );
+
+  const acceptLinkSuggestion = useCallback(
+    (blockId: string, title: string) =>
+      run(async () => {
+        const block = await freshBlock(blockId);
+        if (!block) return;
+        const r = await acceptLinkSuggestionFor(getKnowledgeStore() as LinkStore, block, title);
+        savedText.current.set(blockId, r.text);
+        await reload();
+      }, "Could not add the link"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- freshBlock only uses stable callbacks
+    [run, reload, flushText],
+  );
+
+  const dismissLinkSuggestion = useCallback(
+    (blockId: string, title: string) =>
+      run(async () => {
+        const block = await freshBlock(blockId);
+        if (!block) return;
+        await dismissLinkSuggestionFor(getKnowledgeStore() as LinkStore, block, title);
+        await reload();
+      }, "Could not dismiss the suggestion"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- freshBlock only uses stable callbacks
+    [run, reload, flushText],
   );
 
   return {
@@ -321,7 +397,9 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     dismissSuggestion,
     removeTag,
     addTag,
-    addLink,
+    linkNote,
     removeLink,
+    acceptLinkSuggestion,
+    dismissLinkSuggestion,
   };
 }

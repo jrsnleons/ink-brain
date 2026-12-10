@@ -14,7 +14,9 @@ import {
   type NotesStore,
   type NoteType,
   type Page,
+  type Backlink,
   type BibleTranslation,
+  type NoteEdge,
   type Prayer,
   type PrayerStatus,
   type PrayerStore,
@@ -35,6 +37,7 @@ import {
   sortPrayers,
   validateVerseRef,
 } from "./prayerUtil";
+import { foldEdges } from "./linkUtil";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -42,7 +45,7 @@ const NOTEBOOK_COLS = "id,name,default_paper,default_pattern";
 const NOTE_COLS = "id,notebook_id,type,title,paper,pattern,video_url,created_at,updated_at";
 const PAGE_COLS = "id,note_id,index,strokes,width,height";
 const BLOCK_COLS =
-  'id,note_id,page_id,bbox,text,ink_ref,video_time_s,is_prayer,"order",suggested_tags,suggested_prayer,created_at,updated_at';
+  'id,note_id,page_id,bbox,text,ink_ref,video_time_s,is_prayer,"order",suggested_tags,suggested_prayer,suggested_links,created_at,updated_at';
 const TAG_COLS = "id,name,color";
 const LINK_COLS = "id,from_block_id,to_note_id,to_block_id";
 const PRAYER_COLS = "id,block_id,text,category,status,answered_at,answer_note,prayed_count,created_at,updated_at";
@@ -70,6 +73,7 @@ const toBlock = (r: BlockRow): Block => ({
   video_time_s: r.video_time_s === null ? null : Number(r.video_time_s),
   suggested_tags: r.suggested_tags ?? [],
   suggested_prayer: r.suggested_prayer ?? false,
+  suggested_links: r.suggested_links ?? [],
 });
 
 function fail(error: { message: string } | null): asserts error is null {
@@ -313,6 +317,7 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
       suggested_tags: i.suggested_tags,
       // A block that is already a prayer needs no hint.
       suggested_prayer: (i.suggested_prayer ?? false) && !(i.id && prayers.has(i.id)),
+      suggested_links: i.suggested_links ?? [],
     });
     const out: Block[] = [];
     const updates = inputs.filter((i) => i.id && keep.has(i.id));
@@ -336,7 +341,21 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
     return out.sort((a, b) => a.order - b.order);
   }
 
-  async updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "is_prayer">>): Promise<Block> {
+  async getBlocks(ids: string[]): Promise<Block[]> {
+    if (ids.length === 0) return [];
+    const out: Block[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await this.db.from("blocks").select(BLOCK_COLS).in("id", ids.slice(i, i + 100));
+      fail(error);
+      out.push(...((data ?? []) as unknown as BlockRow[]).map(toBlock));
+    }
+    return out;
+  }
+
+  async updateBlock(
+    id: string,
+    patch: Partial<Pick<Block, "text" | "suggested_tags" | "suggested_links" | "is_prayer">>,
+  ): Promise<Block> {
     const { data, error } = await this.db.from("blocks").update(patch).eq("id", id).select(BLOCK_COLS).single();
     fail(error);
     return toBlock(data as unknown as BlockRow);
@@ -469,6 +488,66 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
   async deleteLink(id: string): Promise<void> {
     const { error } = await this.db.from("links").delete().eq("id", id);
     fail(error);
+  }
+
+  async listBacklinks(noteId: string): Promise<Backlink[]> {
+    const embed = `${LINK_COLS},from:blocks!links_from_block_id_fkey!inner(${BLOCK_COLS},notes!inner(id,title,type,updated_at))`;
+    type Row = Link & { from: BlockRow & { notes: { id: string; title: string; type: NoteType; updated_at: string } } };
+    const mine = (await this.listBlocks(noteId)).map((b) => b.id);
+    const [direct, viaBlocks] = await Promise.all([
+      this.db.from("links").select(embed).eq("to_note_id", noteId),
+      mine.length > 0 ? this.db.from("links").select(embed).in("to_block_id", mine) : Promise.resolve({ data: [], error: null }),
+    ]);
+    fail(direct.error);
+    fail(viaBlocks.error);
+    const out = new Map<string, Backlink & { updated: string }>();
+    const add = (rows: Row[], toNote: boolean) => {
+      for (const r of rows) {
+        if (r.from.note_id === noteId) continue;
+        const prev = out.get(r.from.id);
+        if (prev && prev.to_block_id === null) continue;
+        out.set(r.from.id, {
+          link_id: r.id,
+          block: toBlock(r.from),
+          note_id: r.from.notes.id,
+          note_title: r.from.notes.title,
+          note_type: r.from.notes.type,
+          to_block_id: toNote ? null : r.to_block_id,
+          updated: r.from.notes.updated_at,
+        });
+      }
+    };
+    add((viaBlocks.data ?? []) as unknown as Row[], false);
+    add((direct.data ?? []) as unknown as Row[], true);
+    return [...out.values()]
+      .sort((a, b) =>
+        a.updated !== b.updated ? (a.updated < b.updated ? 1 : -1) : a.note_id === b.note_id ? a.block.order - b.block.order : a.note_id < b.note_id ? -1 : 1,
+      )
+      .map((x) => ({
+        link_id: x.link_id,
+        block: x.block,
+        note_id: x.note_id,
+        note_title: x.note_title,
+        note_type: x.note_type,
+        to_block_id: x.to_block_id,
+      }));
+  }
+
+  async listNoteEdges(): Promise<NoteEdge[]> {
+    type Row = { to_note_id: string | null; from: { note_id: string } | null; to: { note_id: string } | null };
+    const rows: Array<{ from: string | null; to: string | null }> = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.db
+        .from("links")
+        .select("to_note_id,from:blocks!links_from_block_id_fkey(note_id),to:blocks!links_to_block_id_fkey(note_id)")
+        .order("created_at")
+        .range(from, from + 999);
+      fail(error);
+      const page = (data ?? []) as unknown as Row[];
+      for (const r of page) rows.push({ from: r.from?.note_id ?? null, to: r.to_note_id ?? r.to?.note_id ?? null });
+      if (page.length < 1000) break;
+    }
+    return foldEdges(rows);
   }
 
   async searchNotes(query: string, limit = 10): Promise<Note[]> {

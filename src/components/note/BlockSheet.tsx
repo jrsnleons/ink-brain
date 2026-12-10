@@ -3,7 +3,13 @@
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { getKnowledgeStore, type Block, type Note } from "@/lib/data";
+import { getStore, type Block } from "@/lib/data";
+import { LinkSuggestions } from "@/components/links/LinkSuggestions";
+import { NoteMatchList } from "@/components/links/NoteMatchList";
+import { useNoteMatches, type MatchItem } from "@/components/links/useNoteMatches";
+import { useTitleIndex } from "@/components/links/useTitleIndex";
+import { createQuickNote, type LinkStore } from "@/lib/links/service";
+import { linksTo, normTitle, parseWikilinks } from "@/lib/links/parse";
 import { normalizeTagName, tagColor } from "@/lib/blocks";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
 import { CheckSmallIcon, CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
@@ -122,64 +128,68 @@ function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge 
   );
 }
 
+/** "Link to a note…": the same suggestion list as typing [[ in a paragraph. Choosing appends [[Title]] to the paragraph's text. */
 function NotePicker({ block, currentNoteId, knowledge }: { block: Block; currentNoteId: string; knowledge: Knowledge }) {
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<Note[]>([]);
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = useId();
   const linked = useMemo(
     () => new Set(knowledge.links.filter((l) => l.from_block_id === block.id && l.to_note_id).map((l) => l.to_note_id)),
     [knowledge.links, block.id],
   );
+  const matches = useNoteMatches(q, { excludeNoteId: currentNoteId, limit: 8 });
+  const items = matches.filter((m) => m.kind === "create" || !linked.has(m.note.id));
+  const activeIndex = Math.min(active, Math.max(0, items.length - 1));
 
-  useEffect(() => {
-    let cancelled = false;
-    const t = setTimeout(() => {
-      getKnowledgeStore()
-        .searchNotes(q, 8)
-        .then((list) => {
-          if (!cancelled) setResults(list);
-        })
-        .catch(() => {
-          if (!cancelled) setResults([]);
-        });
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [q]);
+  const pick = async (m: MatchItem) => {
+    setQ("");
+    setActive(0);
+    const note = m.kind === "note" ? m.note : await createQuickNote(getStore() as LinkStore, m.title).catch(() => null);
+    if (note) await knowledge.linkNote(block.id, note);
+  };
 
-  const shown = results.filter((n) => n.id !== currentNoteId && !linked.has(n.id));
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-combobox-open={focused && q && items.length > 0 ? "true" : "false"}>
       <HwInput
         label="Link to a note"
         type="search"
+        role="combobox"
         aria-label="Link to a note"
-        placeholder="Link to a note"
+        aria-expanded={items.length > 0}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={items.length > 0 ? `${listId}-${activeIndex}` : undefined}
+        placeholder="Link to a note…"
+        autoComplete="off"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setActive(0);
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => Math.min(items.length - 1, a + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => Math.max(0, a - 1));
+          } else if (e.key === "Enter" && items[activeIndex]) {
+            e.preventDefault();
+            void pick(items[activeIndex]);
+          } else if (e.key === "Escape" && q) {
+            e.stopPropagation();
+            setQ("");
+          }
+        }}
         className="h-11 w-full rounded-xl border border-[#262626] bg-black px-3.5 text-sm text-[#EDEDED] placeholder:text-[#6B6B6B]"
       />
-      {shown.length > 0 ? (
-        <ul aria-label="Notes to link" className="m-0 flex list-none flex-col gap-1 p-0">
-          {shown.map((n) => (
-            <li key={n.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  void knowledge.addLink(block.id, n.id);
-                  setQ("");
-                }}
-                className="flex min-h-11 w-full items-center gap-2 rounded-[10px] border border-[#1C1C1C] bg-[#0D0D0D] px-3 text-left text-sm hover:bg-[#161616]"
-              >
-                <PlusSmallIcon />
-                <span className="min-w-0 flex-1 truncate">{n.title || "Untitled"}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {items.length > 0 ? (
+        <NoteMatchList id={listId} items={items} active={activeIndex} onPick={(m) => void pick(m)} onHover={setActive} />
       ) : (
-        <p className="m-0 text-xs text-[#9A9A9A]">{q ? "No other notes match." : "No other notes to link yet."}</p>
+        <p className="m-0 text-xs text-[#9A9A9A]">{q ? "No other notes match." : "Type a note's title to link this paragraph to it."}</p>
       )}
     </div>
   );
@@ -269,6 +279,11 @@ export function BlockSheet(props: {
   const have = new Set(real.map((t) => t.name.toLowerCase()));
   const suggested = block.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
   const links = knowledge.links.filter((l) => l.from_block_id === block.id);
+  const titles = useTitleIndex();
+  const suggestedLinks = block.suggested_links.filter((t) => !linksTo(block.text, t));
+  // [[Titles]] written in this paragraph that are not notes yet.
+  const unresolved = parseWikilinks(block.text).filter((l) => !titles.resolve(l)).map((l) => l.target);
+  const unresolvedUnique = unresolved.filter((t, i) => unresolved.findIndex((u) => normTitle(u) === normTitle(t)) === i);
 
   return (
     <div className="fixed inset-0 z-50" data-testid="block-sheet-root">
@@ -426,6 +441,43 @@ export function BlockSheet(props: {
             </ul>
           ) : (
             <p className="m-0 text-xs text-[#9A9A9A]">Not linked to anything yet.</p>
+          )}
+          {suggestedLinks.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="suggested-links-sheet">
+              <span className="text-xs text-[#9A9A9A]">Suggested from your handwriting · never added without you</span>
+              <LinkSuggestions
+                titles={suggestedLinks}
+                exists={(t) => titles.index.has(normTitle(t))}
+                onAccept={(t) => void knowledge.acceptLinkSuggestion(block.id, t)}
+                onDismiss={(t) => void knowledge.dismissLinkSuggestion(block.id, t)}
+                accent="#A78BFA"
+                fg="#D6D6D6"
+              />
+            </div>
+          )}
+          {unresolvedUnique.length > 0 && (
+            <ul aria-label="Links to notes that do not exist yet" className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {unresolvedUnique.map((t) => (
+                <li key={t} className="flex items-center gap-2 rounded-[10px] border border-dashed border-[#2A2A2A] bg-[#0D0D0D] pl-3">
+                  <span className="shrink-0 text-[#6B6B6B]">
+                    <LinkIcon size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-[#BDBDBD]">{t}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void createQuickNote(getStore() as LinkStore, t).then(() => {
+                        titles.refresh();
+                        return knowledge.setText(block.id, block.text);
+                      })
+                    }
+                    className="flex h-11 shrink-0 items-center px-3 text-sm font-medium text-accent"
+                  >
+                    Create note
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           <NotePicker block={block} currentNoteId={noteId} knowledge={knowledge} />
         </section>

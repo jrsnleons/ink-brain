@@ -1,6 +1,7 @@
 // Pure helpers for blocks and tags (no browser or store access).
 import type { BBox, Block, BlockInput } from "@/lib/data/types";
 import type { ReadBlock } from "@/lib/ai/types";
+import { splitReadLinks } from "@/lib/links/parse";
 
 /** Intersection over union of two rectangles. 0 when they do not overlap. */
 export function iou(a: BBox, b: BBox): number {
@@ -42,13 +43,16 @@ export function matchBlocks(oldBlocks: Block[], read: ReadBlock[], threshold = M
     const id = idFor.get(n);
     // Already tracked as a prayer: nothing left to suggest.
     const tracked = id ? (oldById.get(id)?.is_prayer ?? false) : false;
+    // Written [[Title]] stays a suggestion until the user accepts it.
+    const split = splitReadLinks(nb.text, nb.links ?? []);
     return {
       ...(id ? { id } : {}),
       bbox: nb.bbox,
-      text: nb.text,
+      text: split.text,
       order: n,
       suggested_tags: nb.suggested_tags,
       suggested_prayer: nb.prayer_request === true && !tracked,
+      suggested_links: split.links,
     };
   });
 }

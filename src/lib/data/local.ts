@@ -13,7 +13,9 @@ import {
   type Notebook,
   type NotesStore,
   type Page,
+  type Backlink,
   type BibleTranslation,
+  type NoteEdge,
   type Prayer,
   type PrayerStatus,
   type PrayerStore,
@@ -36,6 +38,7 @@ import {
   validateVerseRef,
 } from "./prayerUtil";
 import { matchText, queryTerms } from "./searchUtil";
+import { foldEdges } from "./linkUtil";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -298,6 +301,7 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
             order: input.order,
             suggested_tags: [...input.suggested_tags],
             suggested_prayer: (input.suggested_prayer ?? false) && !prev.is_prayer,
+            suggested_links: [...(input.suggested_links ?? [])],
             updated_at: t,
           }
         : {
@@ -312,6 +316,7 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
             order: input.order,
             suggested_tags: [...input.suggested_tags],
             suggested_prayer: input.suggested_prayer ?? false,
+            suggested_links: [...(input.suggested_links ?? [])],
             created_at: t,
             updated_at: t,
           };
@@ -322,7 +327,15 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
     return out.sort(byOrder);
   }
 
-  async updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "is_prayer">>): Promise<Block> {
+  async getBlocks(ids: string[]): Promise<Block[]> {
+    const found = await Promise.all(ids.map((id) => get<Block>(id, this.s().blocks)));
+    return found.filter((b): b is Block => Boolean(b)).map(withDefaults);
+  }
+
+  async updateBlock(
+    id: string,
+    patch: Partial<Pick<Block, "text" | "suggested_tags" | "suggested_links" | "is_prayer">>,
+  ): Promise<Block> {
     const existing = await get<Block>(id, this.s().blocks);
     if (!existing) throw new Error("Block not found");
     const next: Block = { ...withDefaults(existing), ...patch, updated_at: now() };
@@ -426,6 +439,54 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
 
   async deleteLink(id: string): Promise<void> {
     await del(id, this.s().links);
+  }
+
+  async listBacklinks(noteId: string): Promise<Backlink[]> {
+    const [links, blocks, notes] = await Promise.all([
+      values<Link>(this.s().links),
+      values<Block>(this.s().blocks),
+      this.listNotes(),
+    ]);
+    const mine = new Set(blocks.filter((b) => b.note_id === noteId).map((b) => b.id));
+    const blockById = new Map(blocks.map((b) => [b.id, b]));
+    const noteById = new Map(notes.map((n) => [n.id, n]));
+    const out = new Map<string, Backlink>();
+    for (const l of links) {
+      const hitsNote = l.to_note_id === noteId;
+      const hitsBlock = l.to_block_id !== null && mine.has(l.to_block_id);
+      if (!hitsNote && !hitsBlock) continue;
+      const from = blockById.get(l.from_block_id);
+      if (!from || from.note_id === noteId) continue;
+      const src = noteById.get(from.note_id);
+      if (!src) continue;
+      const prev = out.get(from.id);
+      // A block that links to the note itself wins over one that links to a block inside it.
+      if (prev && (prev.to_block_id === null || hitsBlock)) continue;
+      out.set(from.id, {
+        link_id: l.id,
+        block: withDefaults(from),
+        note_id: src.id,
+        note_title: src.title,
+        note_type: src.type,
+        to_block_id: hitsNote ? null : l.to_block_id,
+      });
+    }
+    return [...out.values()].sort((a, b) => {
+      const na = noteById.get(a.note_id)!.updated_at;
+      const nb = noteById.get(b.note_id)!.updated_at;
+      if (na !== nb) return na < nb ? 1 : -1;
+      return a.note_id === b.note_id ? a.block.order - b.block.order : a.note_id < b.note_id ? -1 : 1;
+    });
+  }
+
+  async listNoteEdges(): Promise<NoteEdge[]> {
+    const [links, blocks] = await Promise.all([values<Link>(this.s().links), values<Block>(this.s().blocks)]);
+    const noteOf = new Map(blocks.map((b) => [b.id, b.note_id]));
+    const rows = links.map((l) => ({
+      from: noteOf.get(l.from_block_id) ?? null,
+      to: l.to_note_id ?? (l.to_block_id ? (noteOf.get(l.to_block_id) ?? null) : null),
+    }));
+    return foldEdges(rows);
   }
 
   async searchNotes(query: string, limit = 10): Promise<Note[]> {
@@ -629,7 +690,11 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   }
 }
 
-const withDefaults = (b: Block): Block => ({ ...b, suggested_prayer: b.suggested_prayer ?? false });
+const withDefaults = (b: Block): Block => ({
+  ...b,
+  suggested_prayer: b.suggested_prayer ?? false,
+  suggested_links: b.suggested_links ?? [],
+});
 
 const btKey = (blockId: string, tagId: string) => `${blockId}:${tagId}`;
 const byOrder = (a: Block, b: Block) => a.order - b.order || (a.created_at < b.created_at ? -1 : 1);

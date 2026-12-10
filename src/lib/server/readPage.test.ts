@@ -104,9 +104,9 @@ describe("handleReadPage", () => {
       stop_reason: "end_turn",
       parsed_output: {
         blocks: [
-          { x: -20, y: 10.4, w: 5000, h: 100, text: "  Hello  ", suggested_tags: [" Prayer ", "prayer", "FAITH", "a", "b"], prayer_request: true },
-          { x: 10, y: 1400, w: 50, h: 500, text: "low", suggested_tags: [], prayer_request: undefined as unknown as boolean },
-          { x: 0, y: 0, w: 10, h: 10, text: "   ", suggested_tags: ["x"], prayer_request: true },
+          { x: -20, y: 10.4, w: 5000, h: 100, text: "  Hello  ", suggested_tags: [" Prayer ", "prayer", "FAITH", "a", "b"], prayer_request: true, links: [] },
+          { x: 10, y: 1400, w: 50, h: 500, text: "low", suggested_tags: [], prayer_request: undefined as unknown as boolean, links: [] },
+          { x: 0, y: 0, w: 10, h: 10, text: "   ", suggested_tags: ["x"], prayer_request: true, links: [] },
         ],
       },
     });
@@ -115,8 +115,8 @@ describe("handleReadPage", () => {
     expect(r.body).toEqual({
       model: "claude-haiku-5-5",
       blocks: [
-        { bbox: { x: 0, y: 10, w: 1000, h: 100 }, text: "Hello", suggested_tags: ["prayer", "faith", "a"], prayer_request: true },
-        { bbox: { x: 10, y: 1400, w: 50, h: 14 }, text: "low", suggested_tags: [], prayer_request: false },
+        { bbox: { x: 0, y: 10, w: 1000, h: 100 }, text: "Hello", suggested_tags: ["prayer", "faith", "a"], prayer_request: true, links: [] },
+        { bbox: { x: 10, y: 1400, w: 50, h: 14 }, text: "low", suggested_tags: [], prayer_request: false, links: [] },
       ],
     });
     // request shape
@@ -131,6 +131,37 @@ describe("handleReadPage", () => {
     expect(content.map((c) => c.type)).toEqual(["image", "text"]);
   });
 
+  it("turns written [[brackets]] into plain text plus a link suggestion, and lists the model's links", async () => {
+    const { deps, parse } = setup({
+      stop_reason: "end_turn",
+      parsed_output: {
+        blocks: [
+          { x: 0, y: 0, w: 100, h: 20, text: "Notes from [[Sermon notes]] today", suggested_tags: [], prayer_request: false, links: [] },
+          { x: 0, y: 30, w: 100, h: 20, text: "Read Romans", suggested_tags: [], prayer_request: false, links: ["[[Romans]]", "romans", "Romans"] },
+          { x: 0, y: 60, w: 100, h: 20, text: "nothing", suggested_tags: [], prayer_request: false, links: [] },
+        ],
+      },
+    });
+    const r = await handleReadPage(AUTH, body(), deps);
+    const blocks = (r.body as { blocks: { text: string; links: string[] }[] }).blocks;
+    expect(blocks.map((b) => b.text)).toEqual(["Notes from Sermon notes today", "Read Romans", "nothing"]);
+    expect(blocks.map((b) => b.links)).toEqual([["Sermon notes"], ["Romans"], []]);
+    const params = (parse.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    expect(String(params.system)).toContain("DOUBLE square brackets");
+    expect(JSON.stringify((params.output_config as { format: unknown }).format)).toContain("links");
+  });
+
+  it("never suggests links for quality line", async () => {
+    const { deps } = setup({
+      stop_reason: "end_turn",
+      parsed_output: {
+        blocks: [{ x: 1, y: 1, w: 50, h: 20, text: "[[Hi]]", suggested_tags: [], prayer_request: false, links: ["Hi"] }],
+      },
+    });
+    const r = await handleReadPage(AUTH, body({ quality: "line" }), deps);
+    expect((r.body as { blocks: { links: string[] }[] }).blocks[0].links).toEqual([]);
+  });
+
   it("uses sonnet for careful with medium effort", async () => {
     const { deps, parse } = setup();
     const r = await handleReadPage(AUTH, body({ quality: "careful" }), deps);
@@ -143,7 +174,7 @@ describe("handleReadPage", () => {
   it("reads quality line with haiku, low effort, the short-entry prompt and no tags", async () => {
     const { deps, parse } = setup({
       parsed_output: {
-        blocks: [{ x: 1, y: 1, w: 50, h: 20, text: " Sunday sermon ", suggested_tags: ["church"], prayer_request: true }],
+        blocks: [{ x: 1, y: 1, w: 50, h: 20, text: " Sunday sermon ", suggested_tags: ["church"], prayer_request: true, links: [] }],
       },
       stop_reason: "end_turn",
     });

@@ -23,6 +23,8 @@ export type ReadBlock = {
   suggested_tags: string[];
   /** Phase 3: true when the block reads like a prayer request. A hint only; never applied automatically. */
   prayer_request?: boolean;
+  /** Titles the writer marked as links by writing [[Title]]. Suggestions only; never applied automatically. */
+  links?: string[];
 };
 
 export type ReadPageResponse = { blocks: ReadBlock[]; model: string };

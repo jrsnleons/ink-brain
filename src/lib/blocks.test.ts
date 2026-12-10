@@ -14,6 +14,7 @@ const block = (id: string, bbox: Block["bbox"]): Block => ({
   order: 0,
   suggested_tags: [],
   suggested_prayer: false,
+  suggested_links: [],
   created_at: "",
   updated_at: "",
 });

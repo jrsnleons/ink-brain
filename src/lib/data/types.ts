@@ -68,6 +68,8 @@ export type Block = {
   suggested_tags: string[];
   /** The AI thinks this block is a prayer request. A hint only; a prayer exists only after the user taps. */
   suggested_prayer: boolean;
+  /** Note titles the writer marked as links ([[Title]]) in handwriting. Pending until the user accepts one. */
+  suggested_links: string[];
   created_at: string;
   updated_at: string;
 };
@@ -75,6 +77,8 @@ export type Block = {
 export type BlockInput = Pick<Block, "bbox" | "text" | "order" | "suggested_tags"> & {
   /** Defaults to false when omitted. */
   suggested_prayer?: boolean;
+  /** Defaults to [] when omitted. */
+  suggested_links?: string[];
   /** Keep an existing block's id (and its tags/links) when re-reading a page. */
   id?: string;
 };
@@ -99,12 +103,29 @@ export const DEFAULT_SETTINGS: Settings = { ask_before_ai_journal: true, auto_re
 
 export type TaggedBlock = Block & { note_title: string; note_type: NoteType };
 
+/** A block in another note that links to a note (or to one of its blocks). */
+export type Backlink = {
+  link_id: string;
+  /** The block that holds the link. */
+  block: Block;
+  note_id: string;
+  note_title: string;
+  note_type: NoteType;
+  /** Set when the link points at one block of the note instead of the whole note. */
+  to_block_id: string | null;
+};
+
+/** One note-to-note edge for the graph (links between blocks are folded into their notes). */
+export type NoteEdge = { from_note_id: string; to_note_id: string; count: number };
+
 /** Blocks, tags, links and settings. Implemented by LocalStore and SupabaseStore. */
 export interface KnowledgeStore {
   listBlocks(noteId: string): Promise<Block[]>;
   /** Replace all blocks of one page. Inputs with an existing id keep that block (and its tags/links). */
   replacePageBlocks(noteId: string, pageId: string, blocks: BlockInput[]): Promise<Block[]>;
-  updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "is_prayer">>): Promise<Block>;
+  updateBlock(id: string, patch: Partial<Pick<Block, "text" | "suggested_tags" | "suggested_links" | "is_prayer">>): Promise<Block>;
+  /** Blocks by id (missing ids are skipped). */
+  getBlocks(ids: string[]): Promise<Block[]>;
 
   listTags(): Promise<(Tag & { count: number })[]>;
   createTag(name: string, color?: string | null): Promise<Tag>;
@@ -118,6 +139,10 @@ export interface KnowledgeStore {
   listLinks(noteId: string): Promise<Link[]>;
   createLink(input: Omit<Link, "id">): Promise<Link>;
   deleteLink(id: string): Promise<void>;
+  /** Blocks in OTHER notes that link to this note, or to one of its blocks. One entry per source block, newest note first. */
+  listBacklinks(noteId: string): Promise<Backlink[]>;
+  /** Every link folded to note-to-note edges (self links skipped), for the graph. */
+  listNoteEdges(): Promise<NoteEdge[]>;
   /** Notes whose title contains the query (case-insensitive), for the link picker. */
   searchNotes(query: string, limit?: number): Promise<Note[]>;
 

@@ -1,8 +1,14 @@
 "use client";
 
-import { HwTextarea } from "@/components/handwriting/HandwritingField";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import type { BibleTranslation, Block, Link, Note, Tag, VerseRef } from "@/lib/data";
+import { Backlinks } from "@/components/links/Backlinks";
+import { LinkSuggestions } from "@/components/links/LinkSuggestions";
+import { LinkedParagraph } from "@/components/links/LinkedParagraph";
+import { useTitleIndex } from "@/components/links/useTitleIndex";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { getStore, type BibleTranslation, type Block, type Link, type Note, type Tag, type VerseRef } from "@/lib/data";
+import { linksTo, normTitle } from "@/lib/links/parse";
+import { createQuickNote, type LinkStore } from "@/lib/links/service";
 import { PAPERS } from "@/lib/paper";
 import { normalizeTagName } from "@/lib/blocks";
 import { ConvertIcon, LinkIcon, PlusSmallIcon, TagIcon } from "./noteIcons";
@@ -11,36 +17,6 @@ import { VerseList } from "./VerseList";
 
 /** Extends a small chip's touch target to 44px without changing how it looks. */
 const HIT = "relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']";
-
-function AutoText(props: { value: string; label: string; onChange(v: string): void }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const size = () => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  };
-  useLayoutEffect(size, [props.value]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(size);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return (
-    <HwTextarea
-      ref={ref}
-      label={props.label}
-      rows={1}
-      value={props.value}
-      aria-label={props.label}
-      spellCheck
-      onChange={(e) => props.onChange(e.target.value)}
-      className="block w-full resize-none overflow-hidden rounded-lg bg-transparent px-0 py-2 font-serif text-[19px] leading-[30px] text-[color:var(--pi)] outline-offset-2 focus-visible:outline-2 focus-visible:outline-[color:var(--pa)]"
-    />
-  );
-}
 
 export interface TextViewProps {
   note: Note;
@@ -64,9 +40,46 @@ export interface TextViewProps {
   onSetText(id: string, text: string): void;
   onAccept(blockId: string, name: string): void;
   onReadPage(index: number): void;
+  /** Accept or dismiss a "Link to “Title”?" suggestion read from handwriting. */
+  onAcceptLink?(blockId: string, title: string): void;
+  onDismissLink?(blockId: string, title: string): void;
 }
 
+/** How long a block that was jumped to (from a backlink) stays highlighted. */
+const FLASH_MS = 2600;
+
 export function TextView(p: TextViewProps) {
+  const titles = useTitleIndex();
+  const params = useSearchParams();
+  const focusBlock = params.get("block");
+  const [flash, setFlash] = useState<string | null>(null);
+  const jumped = useRef<string | null>(null);
+
+  // Arrived from a backlink (&block=<id>): scroll to that paragraph and highlight it for a moment.
+  useEffect(() => {
+    if (!focusBlock || jumped.current === focusBlock) return;
+    if (!p.blocks.some((b) => b.id === focusBlock)) return;
+    const el = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(focusBlock)}"]`);
+    if (!el) return;
+    jumped.current = focusBlock;
+    el.scrollIntoView({ block: "center" });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off highlight when the block first appears
+    setFlash(focusBlock);
+    const t = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(t);
+  }, [focusBlock, p.blocks]);
+
+  const createNote = async (title: string): Promise<Note | null> => {
+    try {
+      const note = await createQuickNote(getStore() as LinkStore, title);
+      titles.refresh();
+      return note;
+    } catch (err) {
+      console.error("create note failed", err);
+      return null;
+    }
+  };
+
   const paper = PAPERS[p.note.paper];
   const tagById = new Map(p.tags.map((t) => [t.id, t]));
   const tone = paperTone(p.note.paper);
@@ -115,13 +128,21 @@ export function TextView(p: TextViewProps) {
               )}
               {list.map((b, n) => {
                 const selected = p.selectedId === b.id;
+                const flashing = flash === b.id;
+                const linkSuggestions = b.suggested_links.filter((t) => !linksTo(b.text, t));
                 const real = (p.blockTags[b.id] ?? []).map((id) => tagById.get(id)).filter((t): t is Tag => Boolean(t));
                 const have = new Set(real.map((t) => t.name.toLowerCase()));
                 const suggested = b.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
                 const linkCount = p.links.filter((l) => l.from_block_id === b.id).length;
                 const ref = p.long ? `${n + 1}` : `${i + 1}.${n + 1}`;
                 return (
-                  <div key={b.id} data-testid="text-block" data-block-id={b.id} className="flex items-start gap-2">
+                  <div
+                    key={b.id}
+                    data-testid="text-block"
+                    data-block-id={b.id}
+                    data-flash={flashing ? "true" : undefined}
+                    className="flex items-start gap-2"
+                  >
                     <span
                       className="hidden w-7 shrink-0 pt-[14px] text-right font-mono text-[11px] sm:block"
                       style={{ color: paper.ink, opacity: 0.55 }}
@@ -131,11 +152,34 @@ export function TextView(p: TextViewProps) {
                     <div
                       className="min-w-0 flex-1 rounded-xl border-[1.5px] px-3.5 pb-2 pt-0.5"
                       style={{
-                        borderColor: selected ? paper.accent : "transparent",
-                        background: selected ? `${paper.accent}14` : "transparent",
+                        borderColor: selected || flashing ? paper.accent : "transparent",
+                        background: selected ? `${paper.accent}14` : flashing ? `${paper.accent}2E` : "transparent",
+                        transition: "background-color 600ms ease, border-color 600ms ease",
                       }}
                     >
-                      <AutoText value={b.text} label={`Paragraph ${ref}`} onChange={(v) => p.onSetText(b.id, v)} />
+                      <LinkedParagraph
+                        value={b.text}
+                        label={`Paragraph ${ref}`}
+                        noteId={p.note.id}
+                        onChange={(v) => p.onSetText(b.id, v)}
+                        resolve={titles.resolve}
+                        onCreateNote={async (title) => {
+                          const note = await createNote(title);
+                          // Save the paragraph again so the new note's link row is created.
+                          if (note) p.onSetText(b.id, b.text);
+                          return note;
+                        }}
+                      />
+                      {linkSuggestions.length > 0 && (
+                        <LinkSuggestions
+                          titles={linkSuggestions}
+                          exists={(t) => titles.index.has(normTitle(t))}
+                          onAccept={(t) => p.onAcceptLink?.(b.id, t)}
+                          onDismiss={(t) => p.onDismissLink?.(b.id, t)}
+                          accent={paper.accent}
+                          fg={paper.ink}
+                        />
+                      )}
                       {(real.length > 0 || suggested.length > 0 || linkCount > 0) && (
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-3 pb-1 pt-1">
                           {real.map((t) => (
@@ -226,6 +270,7 @@ export function TextView(p: TextViewProps) {
           </section>
         );
       })}
+      <Backlinks noteId={p.note.id} noteTitle={p.note.title} variant="page" />
     </div>
   );
 }
