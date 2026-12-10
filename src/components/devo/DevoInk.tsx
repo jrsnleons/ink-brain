@@ -12,6 +12,8 @@ import { getPenActivity, getToolSettings, setPenActivity, toolStyle } from "@/li
 import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
 import { simplifyForLevel } from "@/lib/ink/simplify";
 import type { CanvasTool } from "@/components/canvas/InkCanvas";
+import { useTapSurface } from "@/components/canvas/useTapSurface";
+import type { TapGesture } from "@/lib/tools/tapGestures";
 
 export interface DevoInkProps {
   paper: PaperId;
@@ -27,12 +29,15 @@ export interface DevoInkProps {
   penOnly: boolean;
   testId?: string;
   label: string;
+  /** Two-finger tap, three-finger tap or a finger double-tap (Pen only): undo / redo. */
+  onTapGesture?(g: TapGesture): void;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
 
 interface Active {
   pointerId: number;
+  touch: boolean;
   mode: Mode;
   t0: number;
   points: InkPoint[];
@@ -87,6 +92,7 @@ export function DevoInk(props: DevoInkProps) {
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const [cssWidth, setCssWidth] = useState(0);
+  const taps = useTapSurface(liveRef, { penOnly: props.penOnly, onGesture: props.onTapGesture });
 
   const propsRef = useRef(props);
   const activeRef = useRef<Active | null>(null);
@@ -238,8 +244,19 @@ export function DevoInk(props: DevoInkProps) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activeRef.current) return;
     const p = propsRef.current;
+    // A second finger makes this a tap or pinch, never a stroke: drop one a finger had begun.
+    if (e.pointerType === "touch" && taps.fingers() > 1) {
+      const a = activeRef.current;
+      if (a?.touch) {
+        activeRef.current = null;
+        setPenActivity({ drawing: false });
+        if (a.changed) redrawInk(p.strokes);
+        schedule();
+      }
+      return;
+    }
+    if (activeRef.current) return;
 
     // Palm rejection applies to touch only. A finger scrolls the booklet instead.
     if (e.pointerType === "touch" && p.penOnly) {
@@ -267,6 +284,7 @@ export function DevoInk(props: DevoInkProps) {
     const [x, y] = toPage(e);
     activeRef.current = {
       pointerId: e.pointerId,
+      touch: e.pointerType === "touch",
       mode,
       t0: e.timeStamp,
       points: mode === "eraser" ? [] : [{ x, y, pressure: pressureOf(e), t: 0 }],

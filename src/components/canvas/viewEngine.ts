@@ -12,6 +12,7 @@ import { hitStrokesAlong, eraseAreaAlong } from "@/lib/ink/erase";
 import { cloneStrokes, deleteStrokes, recolorStrokes, selectStrokesInLasso, selectionBounds, translateStrokes } from "@/lib/ink/lasso";
 import { getToolSettings, getPenActivity, setPenActivity, toolStyle } from "@/lib/tools/settings";
 import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
+import { TapRecognizer, type TapGesture } from "@/lib/tools/tapGestures";
 import { simplifyForLevel } from "@/lib/ink/simplify";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type SmoothLevel, type Stroke, type Viewport } from "@/lib/ink/types";
 import { drawInfiniteBackground } from "@/lib/viewport/background";
@@ -78,6 +79,8 @@ export interface SelectionInfo {
 export interface HudInfo {
   /** Viewport relative to the fitted size (scale 1 = fit width for pages; 1 px per unit for freeform). */
   viewport: Viewport;
+  /** Screen px per world unit right now (the relative `viewport.scale` times the fit-width factor). */
+  unit: number;
   /** Visible area in page (world) units, clockwise from the top-left of the screen. */
   corners: Array<[number, number]>;
   size: Size;
@@ -108,6 +111,8 @@ export interface EngineConfig {
   onActivePage?(i: number): void;
   onHud?(info: HudInfo): void;
   onSelection?(info: SelectionInfo | null): void;
+  /** A finger tap gesture: two fingers undo, three redo, a one-finger double-tap undoes (Pen only). */
+  onTapGesture?(g: TapGesture): void;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
@@ -189,6 +194,7 @@ export class ViewEngine {
   private hover: { page: number; x: number; y: number } | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private gesture: Gesture | null = null;
+  private taps = new TapRecognizer();
   private activePage = 0;
   private cachedBounds: { src: Stroke[] | undefined; b: Bounds | null } = { src: undefined, b: null };
   private destroyed = false;
@@ -536,6 +542,7 @@ export class ViewEngine {
       if (this.draw && this.draw.pointerType !== "touch") return;
       if (cfg.penOnly && cfg.locked) return;
       this.touches.set(e.pointerId, { x: lx, y: ly });
+      if (!cfg.locked) this.taps.down(e.pointerId, lx, ly, e.timeStamp);
       this.capture(e);
       if (cfg.penOnly) {
         if (this.touches.size === 1) this.startPan(e.pointerId, e.timeStamp);
@@ -561,6 +568,7 @@ export class ViewEngine {
     // A pen or mouse takes over from any finger gesture.
     this.gesture = null;
     this.touches.clear();
+    this.taps.cancel();
     e.preventDefault();
     this.capture(e);
     this.beginStroke(e, lx, ly);
@@ -815,6 +823,7 @@ export class ViewEngine {
       const dy = ly - t.y;
       t.x = lx;
       t.y = ly;
+      this.taps.move(e.pointerId, lx, ly);
       const g = this.gesture;
       if (g?.kind === "pinch") {
         const a = this.touches.get(g.ids[0]);
@@ -872,8 +881,19 @@ export class ViewEngine {
   };
 
   private onUp = (e: PointerEvent): void => {
+    let tap: TapGesture | null = null;
     if (this.touches.has(e.pointerId)) {
       this.touches.delete(e.pointerId);
+      if (e.type === "pointercancel") this.taps.cancel();
+      else {
+        const [ux, uy] = this.local(e);
+        const ts = getToolSettings();
+        tap = this.taps.up(e.pointerId, ux, uy, e.timeStamp, {
+          multiFinger: ts.tapUndo,
+          doubleTap: ts.doubleTapUndo,
+          penOnly: this.cfg.penOnly,
+        });
+      }
       const g = this.gesture;
       if (g?.kind === "pan" && g.id === e.pointerId) {
         this.gesture = null;
@@ -885,6 +905,7 @@ export class ViewEngine {
         else if (rest.length === 1 && this.cfg.penOnly && !this.cfg.locked) this.startPan(rest[0], e.timeStamp);
       }
       this.scheduleSettle();
+      if (tap) this.cfg.onTapGesture?.(tap);
     }
     const a = this.draw;
     if (!a || a.pointerId !== e.pointerId) return;
@@ -1041,6 +1062,7 @@ export class ViewEngine {
     if (this.destroyed || !this.v || !this.size) return;
     this.cfg.onHud?.({
       viewport: this.v,
+      unit: this.v.scale * this.k0,
       corners: viewCorners(this.abs(this.v), this.size),
       size: this.size,
       bounds: this.cfg.mode === "freeform" ? this.freeformBounds() : null,

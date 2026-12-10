@@ -10,7 +10,9 @@ import { getToolSettings, setPenActivity, getPenActivity, toolStyle } from "@/li
 import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
 import { simplifyForLevel } from "@/lib/ink/simplify";
 import type { Viewport } from "@/lib/ink/types";
+import type { TapGesture } from "@/lib/tools/tapGestures";
 import { ViewportCanvas } from "./ViewportCanvas";
+import { useTapSurface } from "./useTapSurface";
 
 export type CanvasTool = "pen" | "highlighter" | "eraser";
 /** The movable-view canvas (ViewportCanvas) also has a lasso. */
@@ -42,12 +44,15 @@ export interface InkCanvasProps {
   maxScale?: number;
   /** Ignore finger gestures. */
   locked?: boolean;
+  /** Two-finger tap, three-finger tap or a finger double-tap (Pen only): undo / redo. */
+  onTapGesture?(g: TapGesture): void;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
 
 interface Active {
   pointerId: number;
+  touch: boolean;
   pointerType: string;
   mode: Mode;
   t0: number;
@@ -109,6 +114,7 @@ function ViewInkCanvas(props: InkCanvasProps) {
       minScale={props.minScale}
       maxScale={props.maxScale}
       locked={props.locked}
+      onTapGesture={props.onTapGesture}
     />
   );
 }
@@ -120,6 +126,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const [cssWidth, setCssWidth] = useState(0);
+  const taps = useTapSurface(liveRef, { penOnly: props.penOnly, onGesture: props.onTapGesture });
 
   const propsRef = useRef(props);
   const activeRef = useRef<Active | null>(null);
@@ -259,8 +266,19 @@ function ScrollInkCanvas(props: InkCanvasProps) {
     e.pointerType === "mouse" ? 0.5 : e.pressure > 0 ? e.pressure : 0.5;
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activeRef.current) return; // another pointer is already drawing
     const p = propsRef.current;
+    // A second finger makes this a tap or pinch, never a stroke: drop one a finger had begun.
+    if (e.pointerType === "touch" && taps.fingers() > 1) {
+      const a = activeRef.current;
+      if (a?.touch) {
+        activeRef.current = null;
+        setPenActivity({ drawing: false });
+        if (a.changed) redrawInk(p.strokes);
+        schedule();
+      }
+      return;
+    }
+    if (activeRef.current) return; // another pointer is already drawing
 
     // Palm rejection applies to touch only. Fingers pan the page instead.
     if (e.pointerType === "touch" && p.penOnly) {
@@ -287,6 +305,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
     const [x, y] = toPage(e);
     activeRef.current = {
       pointerId: e.pointerId,
+      touch: e.pointerType === "touch",
       pointerType: e.pointerType,
       mode,
       t0: e.timeStamp,

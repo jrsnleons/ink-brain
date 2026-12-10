@@ -3,18 +3,25 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HwInput } from "@/components/handwriting/HandwritingField";
-import { InkCanvas, type CanvasTool } from "@/components/canvas/InkCanvas";
+import type { ViewTool } from "@/components/canvas/InkCanvas";
+import { useTapUndo } from "@/components/canvas/GesturePill";
 import { Toolbar } from "@/components/canvas/Toolbar";
+import { ViewHud } from "@/components/canvas/ViewHud";
+import { ViewportCanvas, type HudInfo, type ViewApi } from "@/components/canvas/ViewportCanvas";
 import { useToolbarLayout } from "@/components/canvas/toolbarLayout";
 import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 import { useAuth } from "@/lib/auth";
 import { getStore, type Note, type NotesStore } from "@/lib/data";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, replacePresent, undoHistory, type History } from "@/lib/ink/history";
-import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
+import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
+import { freeformPageSize } from "@/lib/viewport/freeform";
+import { pageTops } from "@/lib/viewport/layout";
+import { loadLock, loadView, saveLock, saveView } from "@/lib/viewport/saved";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { formatTime, parseYouTubeId, watchUrl, type YTPlayer } from "@/lib/youtube";
 import { VideoPip } from "./VideoPip";
 import { groupTimedLines } from "./timeLines";
+import { freeformLabelBoxes, labelsInView, pageLabelBoxes, pageViewRect } from "./labelLayout";
 
 const SAVE_DELAY = 800;
 
@@ -27,22 +34,48 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
   return replacePresent(h, [...h.present, ...extra]);
 }
 
-/** Video time of each written line, shown in the left margin. Labels are plain text: they never seek the video. */
-function MarginTimes({ strokes, paper }: { strokes: Stroke[]; paper: PaperId }) {
-  const lines = useMemo(() => groupTimedLines(strokes), [strokes]);
-  if (lines.length === 0) return null;
+/** How far past the screen edge a label is still drawn, in screen heights, so it is there before it scrolls in. */
+const LABEL_PAD = 0.25;
+
+/**
+ * Video time of each written line. The labels are laid out in page units inside the page, so the view's transform
+ * moves and scales them with the ink; only the ones near the screen are drawn. They are plain text and never seek the video.
+ */
+function MarginTimes({
+  strokes,
+  paper,
+  freeform,
+  pageTop,
+  hud,
+}: {
+  strokes: Stroke[];
+  paper: PaperId;
+  freeform: boolean;
+  /** Top of this page in the column (0 on a freeform canvas). */
+  pageTop: number;
+  hud: HudInfo | null;
+}) {
+  const boxes = useMemo(() => {
+    const lines = groupTimedLines(strokes);
+    return freeform ? freeformLabelBoxes(lines) : pageLabelBoxes(lines);
+  }, [strokes, freeform]);
+  if (boxes.length === 0) return null;
+  const rect = hud ? pageViewRect(hud.corners, pageTop) : null;
+  const shown = labelsInView(boxes, rect, rect ? rect.h * LABEL_PAD : 0);
+  if (shown.length === 0) return null;
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none" data-testid="margin-times">
-      {lines.map((l, i) => (
+      {shown.map((l) => (
         <span
-          key={i}
+          key={l.key}
           data-testid="margin-time"
-          className="absolute left-0 flex items-center justify-end font-mono font-semibold tabular-nums leading-none"
+          className="absolute flex items-center justify-end font-mono font-semibold tabular-nums leading-none"
           style={{
-            top: `${(l.y / PAGE_HEIGHT) * 100}%`,
-            width: `${(104 / PAGE_WIDTH) * 100}%`,
+            left: l.x,
+            top: l.y,
+            width: l.width,
             transform: "translateY(-50%)",
-            fontSize: "max(8px, 1.55cqw)",
+            fontSize: l.fontSize,
             color: PAPERS[paper].accent,
           }}
         >
@@ -61,7 +94,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
-  const [tool, setTool] = useState<CanvasTool>("pen");
+  const [tool, setTool] = useState<ViewTool>("pen");
   const toolSettings = useToolSettings();
   const { insets } = useToolbarLayout();
   const [penOnly, setPenOnly] = useState(true);
@@ -69,6 +102,8 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const [showVideo, setShowVideo] = useState(true);
   const [playerReady, setPlayerReady] = useState(false);
   const playerRef = useRef<YTPlayer | null>(null);
+  const [viewport, setViewport] = useState<Viewport | null>(null);
+  const [locked, setLockedState] = useState(false);
 
   const storeRef = useRef<NotesStore | null>(null);
   const pagesRef = useRef<Pages>([]);
@@ -78,10 +113,15 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const noteIdRef = useRef(noteId);
+  const freeformRef = useRef(false);
 
   useEffect(() => {
     pagesRef.current = hist?.present ?? [];
   }, [hist]);
+
+  useEffect(() => {
+    freeformRef.current = note?.layout === "freeform";
+  }, [note]);
 
   // Load.
   useEffect(() => {
@@ -111,6 +151,8 @@ export function WatchEditor({ noteId }: { noteId: string }) {
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
+        setViewport(loadView(noteId));
+        setLockedState(loadLock());
         setNote(n);
         setTitle(n.title);
         setHist(createHistory(strokes));
@@ -143,8 +185,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
           note_id: id,
           index: i,
           strokes,
-          width: PAGE_WIDTH,
-          height: PAGE_HEIGHT,
+          ...(freeformRef.current ? freeformPageSize(strokes) : { width: PAGE_WIDTH, height: PAGE_HEIGHT }),
         });
         pageIdsRef.current[i] = saved.id;
         savedRef.current[i] = strokes;
@@ -205,14 +246,35 @@ export function WatchEditor({ noteId }: { noteId: string }) {
     setHist((h) => (h ? padPages(redoHistory(h), h.present.length) : h));
     scheduleSave();
   }, [scheduleSave]);
-  const addPage = useCallback(() => {
-    setHist((h) => {
-      if (!h) return h;
-      savedRef.current[h.present.length] = undefined;
-      return replacePresent(h, [...h.present, []]);
-    });
-    scheduleSave();
-  }, [scheduleSave]);
+  const addPage = useCallback(
+    (api?: ViewApi) => {
+      const index = pagesRef.current.length;
+      setHist((h) => {
+        if (!h) return h;
+        savedRef.current[h.present.length] = undefined;
+        return replacePresent(h, [...h.present, []]);
+      });
+      scheduleSave();
+      // Bring the new page into view once it has been laid out.
+      if (api) setTimeout(() => api.goToPage(index), 60);
+    },
+    [scheduleSave],
+  );
+
+  const onViewportChange = useCallback((v: Viewport) => {
+    setViewport(v);
+    saveView(noteIdRef.current, v);
+  }, []);
+  const setLocked = useCallback((on: boolean) => {
+    setLockedState(on);
+    saveLock(on);
+  }, []);
+  const tapUndo = useTapUndo({
+    canUndo: !!hist && canUndo(hist),
+    canRedo: !!hist && canRedo(hist),
+    undo,
+    redo,
+  });
 
   const onTitle = (value: string) => {
     setTitle(value);
@@ -256,6 +318,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const color = style.color;
   const size = style.width;
   const videoId = note?.video_url ? parseYouTubeId(note.video_url) : null;
+  const freeform = note?.layout === "freeform";
 
   if (loadState === "loading") {
     return (
@@ -307,6 +370,16 @@ export function WatchEditor({ noteId }: { noteId: string }) {
           </svg>
           Each line gets the video time you wrote it
         </span>
+        {videoId && (
+          <a
+            href={watchUrl(videoId)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden shrink-0 text-xs text-[#6B6B6B] underline-offset-2 hover:underline lg:block"
+          >
+            Open on YouTube
+          </a>
+        )}
         {videoId && !showVideo && (
           <button
             type="button"
@@ -323,61 +396,58 @@ export function WatchEditor({ noteId }: { noteId: string }) {
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div
-          className="h-full overflow-y-auto overscroll-contain"
-          data-testid="page-scroller"
-          style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}
-        >
-          <div className="mx-auto w-full max-w-[1100px] px-2 pb-6 pt-2 md:px-3 md:pt-3">
-            {!videoId && (
-              <p role="alert" className="mb-3 rounded-xl border border-[#5A2A2A] bg-[#1A0D0D] px-3 py-2 text-[13px] text-[#F5A3A3]">
-                This note has no valid YouTube link, so there is no video to show. You can still write.
-              </p>
+        <div className="h-full" style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }} data-testid="canvas-area">
+          <ViewportCanvas
+            mode={freeform ? "freeform" : "pages"}
+            pages={freeform ? pages.slice(0, 1) : pages}
+            onChange={commitPage}
+            paper={note.paper}
+            pattern={note.pattern}
+            tool={tool}
+            color={color}
+            size={size}
+            penOnly={penOnly}
+            strokeMeta={playerReady ? strokeMeta : undefined}
+            viewport={viewport}
+            onViewportChange={onViewportChange}
+            onTapGesture={tapUndo.onTapGesture}
+            locked={locked}
+            maxPageWidth={1100}
+            renderPageOverlay={(i, hud) => (
+              <MarginTimes
+                strokes={pages[i] ?? []}
+                paper={note.paper}
+                freeform={freeform}
+                pageTop={freeform ? 0 : (pageTops(undefined, pages.length)[i] ?? 0)}
+                hud={hud}
+              />
             )}
-            {pages.map((strokes, i) => (
-              <div
-                key={i}
-                className="relative mb-4 overflow-hidden rounded-2xl"
-                style={{ containerType: "inline-size" }}
-                data-testid={`page-${i}`}
-                data-page-index={i}
-              >
-                <InkCanvas
-                  paper={note.paper}
-                  pattern={note.pattern}
-                  strokes={strokes}
-                  onChange={(s) => commitPage(i, s)}
-                  tool={tool}
-                  color={color}
-                  size={size}
-                  penOnly={penOnly}
-                  strokeMeta={playerReady ? strokeMeta : undefined}
-                />
-                <MarginTimes strokes={strokes} paper={note.paper} />
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={addPage}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#2A2A2A] text-sm font-medium text-[#BDBDBD] hover:bg-[#0A0A0A] hover:text-white"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add page
-            </button>
-            {videoId && (
-              <p className="mt-3 text-center text-xs text-[#6B6B6B]">
-                <a href={watchUrl(videoId)} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
-                  Open this video on YouTube
-                </a>
-              </p>
+            hud={(info) => (
+              <ViewHud
+                info={info}
+                mode={freeform ? "freeform" : "pages"}
+                paper={note.paper}
+                locked={locked}
+                onLocked={setLocked}
+                onAddPage={freeform ? undefined : () => addPage(info.api)}
+                strokes={pages[0]}
+              />
             )}
-          </div>
+          />
         </div>
+
+        {!videoId && (
+          <p
+            role="alert"
+            className="absolute left-3 top-3 z-10 m-0 max-w-[min(30rem,calc(100%-1.5rem))] rounded-xl border border-[#5A2A2A] bg-[#1A0D0D] px-3 py-2 text-[13px] text-[#F5A3A3]"
+          >
+            This note has no valid YouTube link, so there is no video to show. You can still write.
+          </p>
+        )}
 
         <Toolbar
           floating
+          lasso
           tool={tool}
           onTool={setTool}
           paper={note.paper}
@@ -391,6 +461,8 @@ export function WatchEditor({ noteId }: { noteId: string }) {
           onUndo={undo}
           onRedo={redo}
         />
+
+        {tapUndo.pill}
 
         {videoId && showVideo && (
           <VideoPip noteId={noteId} videoId={videoId} title={title} onPlayer={onPlayer} onClose={() => setShowVideo(false)} />

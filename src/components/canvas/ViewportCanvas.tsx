@@ -14,6 +14,7 @@ import {
   type ViewMode,
 } from "./viewEngine";
 import { LassoBar } from "./LassoBar";
+import type { TapGesture } from "@/lib/tools/tapGestures";
 
 export type { HudInfo, ViewApi, ViewMode } from "./viewEngine";
 
@@ -47,12 +48,14 @@ export interface ViewportCanvasProps {
   maxPageWidth?: number;
   /** "Page N" labels between pages (journal). */
   pageLabels?: boolean;
-  /** DOM laid over page i in page units; it follows the view. Percent positions of the page work. */
-  renderPageOverlay?(i: number): ReactNode;
+  /** DOM laid over page i in page units; it follows the view. Percent positions of the page work. `hud` is the latest (throttled) view, for culling. */
+  renderPageOverlay?(i: number, hud: HudInfo | null): ReactNode;
   onActivePage?(i: number): void;
   /** Controls drawn over the canvas (not part of the transformed layer). */
   hud?(info: HudInfo): ReactNode;
   onApi?(api: ViewApi | null): void;
+  /** Two fingers tapped (undo), three fingers tapped (redo), or a finger double-tapped with Pen only on (undo). */
+  onTapGesture?(g: TapGesture): void;
 }
 
 function buildConfig(
@@ -78,6 +81,7 @@ function buildConfig(
     onChange: (i, s) => latest.current.onChange(i, s),
     onViewportChange: (v) => latest.current.onViewportChange?.(v),
     onActivePage: (i) => latest.current.onActivePage?.(i),
+    onTapGesture: (g) => latest.current.onTapGesture?.(g),
     onHud: hud,
     onSelection: sel,
   };
@@ -184,7 +188,7 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
                   containerType: "inline-size",
                 }}
               >
-                {props.renderPageOverlay?.(i)}
+                {props.renderPageOverlay?.(i, hud)}
               </div>
             </div>
           ))}

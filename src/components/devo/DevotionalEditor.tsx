@@ -10,6 +10,7 @@ import { ConvertIcon, FocusIcon, MoreIcon } from "@/components/note/noteIcons";
 import { useFocusMode } from "@/components/shell/FocusMode";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast, type ToastState } from "@/components/ui/Toast";
+import { useTapUndo } from "@/components/canvas/GesturePill";
 import { AiError } from "@/lib/ai/client";
 import { renderPageForAI } from "@/lib/ai/render";
 import type { ReadBlock } from "@/lib/ai/types";
@@ -360,6 +361,13 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     scheduleSave();
   }, [scheduleSave]);
 
+  const tapUndo = useTapUndo({
+    canUndo: !!hist && canUndo(hist),
+    canRedo: !!hist && canRedo(hist),
+    undo,
+    redo,
+  });
+
   const setSizeStep = useCallback((i: number) => {
     setSizeStepState(i);
     lsSet(PEN_SIZE_KEY, String(i));
@@ -574,6 +582,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
       color={color}
       size={size}
       penOnly={penOnly}
+      onTapGesture={tapUndo.onTapGesture}
       testId={`ink-${sections[i].key}`}
       label={`${sections[i].label} writing area`}
       placeholder={placeholder}
@@ -888,6 +897,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
               onRedo={redo}
             />
 
+        {tapUndo.pill}
         <Toast toast={toast} onClose={closeToast} />
       </div>
 

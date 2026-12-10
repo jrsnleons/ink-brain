@@ -30,6 +30,27 @@ function Choice<T extends string>(props: { label: string; hint?: string; value: 
   );
 }
 
+function Switch(props: { label: string; hint: string; on: boolean; testId: string; onChange(v: boolean): void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={props.on}
+      data-testid={props.testId}
+      onClick={() => props.onChange(!props.on)}
+      className="flex min-h-12 w-full items-center gap-3.5 py-1 text-left"
+    >
+      <span className="flex flex-1 flex-col gap-0.5">
+        <span className="text-sm font-medium">{props.label}</span>
+        <span className="text-xs leading-[17px] text-text-muted">{props.hint}</span>
+      </span>
+      <span aria-hidden="true" className={`flex h-[26px] w-11 shrink-0 items-center rounded-[13px] p-[3px] transition-colors ${props.on ? "justify-end bg-accent" : "justify-start bg-[#2A2A2A]"}`}>
+        <span className="size-5 rounded-full bg-white" />
+      </span>
+    </button>
+  );
+}
+
 interface Reading {
   pointerType: string;
   pressure: number;
@@ -180,21 +201,27 @@ export function PenToolsSection() {
         ]}
         onChange={(v) => set({ ...getToolSettings(), smoothing: Number(v) as SmoothLevel })}
       />
-      <button
-        type="button"
-        role="switch"
-        aria-checked={s.autoHide}
-        onClick={() => set({ ...getToolSettings(), autoHide: !s.autoHide })}
-        className="flex min-h-12 w-full items-center gap-3.5 py-1 text-left"
-      >
-        <span className="flex flex-1 flex-col gap-0.5">
-          <span className="text-sm font-medium">Auto-hide toolbar while writing</span>
-          <span className="text-xs leading-[17px] text-text-muted">After a few seconds of writing the toolbar fades to a small handle.</span>
-        </span>
-        <span aria-hidden="true" className={`flex h-[26px] w-11 shrink-0 items-center rounded-[13px] p-[3px] transition-colors ${s.autoHide ? "justify-end bg-accent" : "justify-start bg-[#2A2A2A]"}`}>
-          <span className="size-5 rounded-full bg-white" />
-        </span>
-      </button>
+      <Switch
+        label="Auto-hide toolbar while writing"
+        hint="After a few seconds of writing the toolbar fades to a small handle."
+        on={s.autoHide}
+        testId="setting-auto-hide"
+        onChange={(autoHide) => set({ ...getToolSettings(), autoHide })}
+      />
+      <Switch
+        label="Two-finger tap to undo, three to redo"
+        hint="A quick tap with two fingers undoes the last stroke. Three fingers bring it back."
+        on={s.tapUndo}
+        testId="setting-tap-undo"
+        onChange={(tapUndo) => set({ ...getToolSettings(), tapUndo })}
+      />
+      <Switch
+        label="Double-tap with a finger to undo"
+        hint="Works when Pen only is on, so a finger never writes. Moving the page cancels it."
+        on={s.doubleTapUndo}
+        testId="setting-double-tap-undo"
+        onChange={(doubleTapUndo) => set({ ...getToolSettings(), doubleTapUndo })}
+      />
       <PenTest />
     </section>
   );

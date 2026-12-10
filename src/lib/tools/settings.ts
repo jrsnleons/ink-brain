@@ -31,6 +31,10 @@ export interface ToolSettings {
   smoothing: SmoothLevel;
   /** Custom colours the person picked (most recent first, up to 6). */
   customColors: string[];
+  /** Two-finger tap undoes, three-finger tap redoes. */
+  tapUndo: boolean;
+  /** With Pen only on, a one-finger double-tap undoes. */
+  doubleTapUndo: boolean;
 }
 
 export const STORAGE_KEY = "inkbrain:tools:v1";
@@ -46,6 +50,8 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   penButton: "eraser",
   smoothing: 0,
   customColors: [],
+  tapUndo: true,
+  doubleTapUndo: true,
 };
 
 /** The pen swatches (slots 0 and 1 are tokens that follow the paper). */
@@ -101,6 +107,8 @@ export function sanitizeSettings(raw: unknown): ToolSettings {
     customColors: Array.isArray(o.customColors)
       ? o.customColors.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 6)
       : [],
+    tapUndo: typeof o.tapUndo === "boolean" ? o.tapUndo : d.tapUndo,
+    doubleTapUndo: typeof o.doubleTapUndo === "boolean" ? o.doubleTapUndo : d.doubleTapUndo,
   };
 }
 
