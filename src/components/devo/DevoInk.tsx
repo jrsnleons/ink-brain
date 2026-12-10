@@ -4,11 +4,12 @@
 // scrolling InkCanvas, but the page height is a prop (the shared InkCanvas is fixed at 1000 x 1414 units).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
-import { PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
+import { PAGE_WIDTH, type InkPoint, type SmoothLevel, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
 import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
 import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
-import { simplifyPoints } from "@/lib/ink/simplify";
+import { simplifyForLevel } from "@/lib/ink/simplify";
+import { getToolSettings } from "@/lib/tools/settings";
 import type { CanvasTool } from "@/components/canvas/InkCanvas";
 
 export interface DevoInkProps {
@@ -38,6 +39,7 @@ interface Active {
   changed: boolean;
   lastX: number;
   lastY: number;
+  smooth: SmoothLevel;
 }
 
 interface Pan {
@@ -183,7 +185,7 @@ export function DevoInk(props: DevoInkProps) {
     }
     drawStroke(
       ctx,
-      { id: "live", tool: a.mode, color: strokeColor(a.mode, p), size: strokeSize(a.mode, p), points: a.points },
+      { id: "live", tool: a.mode, color: strokeColor(a.mode, p), size: strokeSize(a.mode, p), smooth: a.smooth, points: a.points },
       { paper: p.paper },
     );
   }, [prepare, redrawInk]);
@@ -255,6 +257,7 @@ export function DevoInk(props: DevoInkProps) {
       changed: false,
       lastX: x,
       lastY: y,
+      smooth: getToolSettings().smoothing,
     };
     if (mode === "eraser") eraseTo(activeRef.current, x, y);
     schedule();
@@ -315,7 +318,8 @@ export function DevoInk(props: DevoInkProps) {
         tool: a.mode,
         color: strokeColor(a.mode, p),
         size: strokeSize(a.mode, p),
-        points: simplifyPoints(a.points, 0.5),
+        smooth: a.smooth,
+        points: simplifyForLevel(a.points, a.smooth),
       };
       const ctx = prepare(inkRef.current);
       if (ctx) drawStroke(ctx, stroke, { paper: p.paper });

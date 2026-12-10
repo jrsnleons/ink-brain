@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PAPERS, type PaperId } from "@/lib/paper";
 import { drawStroke, resolveColor } from "@/lib/ink/render";
-import type { InkPoint } from "@/lib/ink/types";
+import type { InkPoint, SmoothLevel } from "@/lib/ink/types";
 import { HIGHLIGHTER_COLORS, PEN_COLORS, type EraserMode, type ToolSettings } from "@/lib/tools/settings";
 import {
   RANGES,
@@ -38,6 +38,7 @@ export function PreviewSwatch({
   paper,
   unit,
   mode,
+  smooth,
 }: {
   kind: ToolKind;
   width: number;
@@ -46,6 +47,8 @@ export function PreviewSwatch({
   /** On-screen px per page unit at the current zoom. */
   unit: number;
   mode: EraserMode;
+  /** Smoothing level the sample stroke is drawn with. */
+  smooth?: SmoothLevel;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -88,8 +91,8 @@ export function PreviewSwatch({
       ctx.stroke();
       return;
     }
-    drawStroke(ctx, { id: "p", tool: kind, color, size: width, points: pts }, { paper });
-  }, [kind, width, color, paper, unit, mode]);
+    drawStroke(ctx, { id: "p", tool: kind, color, size: width, smooth, points: pts }, { paper });
+  }, [kind, width, color, paper, unit, mode, smooth]);
   return (
     <canvas
       ref={ref}
@@ -320,6 +323,42 @@ export function ColorRow({
 }
 
 // ---------------------------------------------------------------------------
+// Smoothing: Off keeps strokes as written, the others progressively tidy the line
+// ---------------------------------------------------------------------------
+export const SMOOTH_LABELS: ReadonlyArray<{ level: SmoothLevel; label: string }> = [
+  { level: 0, label: "Off" },
+  { level: 1, label: "Light" },
+  { level: 2, label: "Medium" },
+  { level: 3, label: "Strong" },
+];
+
+export function SmoothingControl({ value, onChange }: { value: SmoothLevel; onChange(v: SmoothLevel): void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Label>Smoothing</Label>
+      <div role="radiogroup" aria-label="Stroke smoothing" data-testid="smoothing-control" className="flex gap-1 rounded-xl border border-[#262626] bg-black p-1">
+        {SMOOTH_LABELS.map(({ level, label }) => {
+          const on = value === level;
+          return (
+            <button
+              key={level}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              data-testid={`smoothing-${level}`}
+              onClick={() => onChange(level)}
+              className={`h-11 min-w-0 flex-1 rounded-lg text-xs font-medium ${on ? "bg-[#2E2E33] text-white ring-1 ring-[#A78BFA]" : "text-[#9A9A9A] hover:text-white"}`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // The popover body
 // ---------------------------------------------------------------------------
 export interface ToolPopoverProps {
@@ -332,6 +371,7 @@ export interface ToolPopoverProps {
   onColor(c: string): void;
   onCustomColor(c: string): void;
   onEraserMode(m: EraserMode): void;
+  onSmoothing(v: SmoothLevel): void;
 }
 
 export function ToolPopover(p: ToolPopoverProps) {
@@ -367,7 +407,7 @@ export function ToolPopover(p: ToolPopoverProps) {
           {settings.eraserMode === "stroke" ? "Removes the whole line you touch." : "Rubs out only the part under the circle."}
         </p>
       )}
-      <PreviewSwatch kind={kind} width={width} color={color} paper={paper} unit={p.unit} mode={settings.eraserMode} />
+      <PreviewSwatch kind={kind} width={width} color={color} paper={paper} unit={p.unit} mode={settings.eraserMode} smooth={settings.smoothing} />
       <div className="flex flex-col gap-0.5">
         <Label
           right={
@@ -381,6 +421,7 @@ export function ToolPopover(p: ToolPopoverProps) {
         </Label>
         <WidthSlider kind={kind} value={width} onChange={p.onWidth} />
       </div>
+      {kind !== "eraser" && <SmoothingControl value={settings.smoothing} onChange={p.onSmoothing} />}
       <div role="group" aria-label="Presets" className="flex gap-1">
         {settings.presets[kind].map((v, i) => (
           <PresetButton

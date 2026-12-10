@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
-import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
+import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type SmoothLevel, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
 import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
 import { eraseAreaAlong, hitStrokesAlong } from "@/lib/ink/erase";
 import { getToolSettings, setPenActivity, getPenActivity, toolStyle } from "@/lib/tools/settings";
 import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
-import { simplifyPoints } from "@/lib/ink/simplify";
+import { simplifyForLevel } from "@/lib/ink/simplify";
 import type { Viewport } from "@/lib/ink/types";
 import { ViewportCanvas } from "./ViewportCanvas";
 
@@ -60,6 +60,7 @@ interface Active {
   meta: Partial<Pick<Stroke, "video_time_s">>;
   color: string;
   size: number;
+  smooth: SmoothLevel;
   radius: number;
   area: boolean;
 }
@@ -229,6 +230,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
         tool: a.mode,
         color: a.color,
         size: a.size,
+        smooth: a.smooth,
         points: a.points,
       },
       { paper: p.paper },
@@ -296,6 +298,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
       meta: mode === "eraser" ? {} : (p.strokeMeta?.() ?? {}),
       color: own ? own.color : strokeColor(mode, p),
       size: own ? own.width : strokeSize(mode, p),
+      smooth: ts.smoothing,
       radius: eraserRadius(ts),
       area: ts.eraserMode === "area",
     };
@@ -382,7 +385,8 @@ function ScrollInkCanvas(props: InkCanvasProps) {
         tool: a.mode,
         color: a.color,
         size: a.size,
-        points: simplifyPoints(a.points, 0.5),
+        smooth: a.smooth,
+        points: simplifyForLevel(a.points, a.smooth),
         ...a.meta,
       };
       const ctx = prepare(inkRef.current);

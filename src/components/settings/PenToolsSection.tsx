@@ -1,5 +1,6 @@
 "use client";
 
+import type { SmoothLevel } from "@/lib/ink/types";
 import { useEffect, useRef, useState } from "react";
 import { getToolSettings, setToolSettings, useToolSettings, type Hand, type PenButton } from "@/lib/tools/settings";
 
@@ -165,6 +166,19 @@ export function PenToolsSection() {
           { id: "off", label: "Off" },
         ]}
         onChange={(penButton) => set({ ...getToolSettings(), penButton })}
+      />
+      <Choice<"0" | "1" | "2" | "3">
+        label="Stroke smoothing"
+        hint="Off keeps your strokes exactly as you write them. Higher levels tidy shaky lines. It applies to new strokes only; what you already wrote never changes."
+        value={String(s.smoothing) as "0" | "1" | "2" | "3"}
+        testId="setting-smoothing"
+        options={[
+          { id: "0", label: "Off" },
+          { id: "1", label: "Light" },
+          { id: "2", label: "Medium" },
+          { id: "3", label: "Strong" },
+        ]}
+        onChange={(v) => set({ ...getToolSettings(), smoothing: Number(v) as SmoothLevel })}
       />
       <button
         type="button"

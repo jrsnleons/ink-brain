@@ -21,6 +21,7 @@ import {
   withColor,
   withCustomColor,
   withPreset,
+  withSmoothing,
   withWidth,
 } from "./settings";
 import { eraserRadius, resolveMode } from "./stylus";
@@ -159,6 +160,18 @@ describe("presets and per-tool memory", () => {
     expect(loadSettings(throws)).toEqual(DEFAULT_TOOL_SETTINGS);
     expect(() => saveSettings(throws, DEFAULT_TOOL_SETTINGS)).not.toThrow();
     expect(loadSettings(null)).toEqual(DEFAULT_TOOL_SETTINGS);
+  });
+  it("smoothing defaults to Off, persists and sanitises", () => {
+    expect(DEFAULT_TOOL_SETTINGS.smoothing).toBe(0);
+    expect(sanitizeSettings({}).smoothing).toBe(0);
+    expect(sanitizeSettings({ smoothing: 7 }).smoothing).toBe(0);
+    expect(sanitizeSettings({ smoothing: "2" }).smoothing).toBe(0);
+    expect(sanitizeSettings({ smoothing: 3 }).smoothing).toBe(3);
+    const mem = new Map<string, string>();
+    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    saveSettings(storage, withSmoothing(DEFAULT_TOOL_SETTINGS, 1));
+    expect(loadSettings(storage).smoothing).toBe(1);
+    expect(withSmoothing(DEFAULT_TOOL_SETTINGS, 0)).toBe(DEFAULT_TOOL_SETTINGS);
   });
   it("sanitises out-of-range and wrong-typed fields", () => {
     const s = sanitizeSettings({

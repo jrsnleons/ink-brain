@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./history";
 import { distToSegment, hitStrokes, hitStrokesAlong } from "./erase";
-import { simplifyPoints } from "./simplify";
+import { simplifyForLevel, simplifyPoints } from "./simplify";
 import { dotPoints, gridLines } from "./pattern";
-import { getOutline, hasRealPressure, lighten, resolveColor } from "./render";
+import { SMOOTH_OPTIONS, getOutline, hasRealPressure, lighten, resolveColor, smoothLevelOf } from "./render";
 import { PAPERS } from "@/lib/paper";
 import type { InkPoint, Stroke } from "./types";
 
@@ -67,6 +67,47 @@ describe("simplify", () => {
     expect(out[0]).toBe(pts[0]);
     expect(out[out.length - 1]).toBe(pts[4]);
     expect(out.length).toBe(3);
+  });
+});
+
+describe("stroke smoothing", () => {
+  const zig = (smooth?: 0 | 1 | 2 | 3): Stroke => ({
+    id: "z",
+    tool: "pen",
+    color: "#000",
+    size: 3,
+    ...(smooth === undefined ? {} : { smooth }),
+    points: [pt(0, 0), pt(20, 0), pt(20, 40), pt(40, 40), pt(40, 80), pt(60, 80)],
+  });
+  it("maps levels to rising streamline and smoothing, Medium being the old look", () => {
+    const l = [0, 1, 2, 3] as const;
+    for (let i = 1; i < 4; i++) {
+      expect(SMOOTH_OPTIONS[l[i]].streamline).toBeGreaterThan(SMOOTH_OPTIONS[l[i - 1]].streamline);
+      expect(SMOOTH_OPTIONS[l[i]].smoothing).toBeGreaterThan(SMOOTH_OPTIONS[l[i - 1]].smoothing);
+    }
+    expect(SMOOTH_OPTIONS[0].streamline).toBe(0);
+    expect(SMOOTH_OPTIONS[2]).toEqual({ streamline: 0.4, smoothing: 0.5 });
+  });
+  it("a stroke without `smooth` renders exactly like Medium", () => {
+    expect(smoothLevelOf(zig())).toBe(2);
+    expect(getOutline(zig())).toEqual(getOutline(zig(2)));
+    expect(getOutline(zig())).not.toEqual(getOutline(zig(0)));
+  });
+  it("Off hugs the captured path more closely than Strong", () => {
+    const corner = (s: Stroke) => {
+      const out = getOutline(s);
+      // distance from the sharp corner (20,0) to the nearest outline point on the outside of the bend
+      return Math.min(...out.map((p) => Math.hypot(p[0] - 20, p[1] - 0)));
+    };
+    expect(corner(zig(0))).toBeLessThan(corner(zig(3)));
+  });
+  it("Off keeps every point except exact duplicates; others keep the 0.5 thinning", () => {
+    const dense = Array.from({ length: 50 }, (_, i) => pt(i * 0.2, 0));
+    expect(simplifyForLevel(dense, 0).length).toBe(50);
+    expect(simplifyForLevel(dense, 2).length).toBeLessThan(25);
+    expect(simplifyForLevel(dense, 3)).toEqual(simplifyPoints(dense, 0.5));
+    const dups = [pt(0, 0), pt(0.01, 0), pt(0.02, 0), pt(5, 0), pt(5.01, 0), pt(9, 0)];
+    expect(simplifyForLevel(dups, 0).length).toBe(3);
   });
 });
 

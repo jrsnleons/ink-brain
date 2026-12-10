@@ -1,6 +1,21 @@
 import { getStroke } from "perfect-freehand";
 import { PAPERS, type PaperId } from "@/lib/paper";
-import type { Stroke } from "./types";
+import { DEFAULT_SMOOTH, type SmoothLevel, type Stroke } from "./types";
+
+/** perfect-freehand streamline / smoothing per level. Medium (2) is the look strokes always had. */
+export const SMOOTH_OPTIONS: Record<SmoothLevel, { streamline: number; smoothing: number }> = {
+  // Off: no streamline lag; a little smoothing only so the outline polygon has no artefacts.
+  0: { streamline: 0, smoothing: 0.15 },
+  1: { streamline: 0.2, smoothing: 0.3 },
+  2: { streamline: 0.4, smoothing: 0.5 },
+  3: { streamline: 0.7, smoothing: 0.8 },
+};
+
+/** The stroke's own level (missing = Medium). */
+export function smoothLevelOf(stroke: Pick<Stroke, "smooth">): SmoothLevel {
+  const v = stroke.smooth;
+  return v === 0 || v === 1 || v === 2 || v === 3 ? v : DEFAULT_SMOOTH;
+}
 
 /** Colour tokens stored in strokes; resolved against the note's paper at draw time. */
 export const INK_TOKEN = "ink";
@@ -43,12 +58,13 @@ export function hasRealPressure(points: ReadonlyArray<{ pressure: number }>): bo
 /** Outline polygon of a stroke (page units) from perfect-freehand. */
 export function getOutline(stroke: Stroke): number[][] {
   const pts = stroke.points.map((p) => [p.x, p.y, p.pressure]);
+  const sm = SMOOTH_OPTIONS[smoothLevelOf(stroke)];
   if (stroke.tool === "highlighter") {
     return getStroke(pts, {
       size: stroke.size,
       thinning: 0,
-      smoothing: 0.5,
-      streamline: 0.4,
+      smoothing: sm.smoothing,
+      streamline: sm.streamline,
       simulatePressure: false,
     });
   }
@@ -57,8 +73,8 @@ export function getOutline(stroke: Stroke): number[][] {
   return getStroke(pts, {
     size: Math.max(stroke.size, 0.6),
     thinning: stroke.size < 1 ? 0.25 : stroke.size < 3 ? 0.5 : 0.6,
-    smoothing: 0.5,
-    streamline: 0.4,
+    smoothing: sm.smoothing,
+    streamline: sm.streamline,
     simulatePressure: !hasRealPressure(stroke.points),
   });
 }

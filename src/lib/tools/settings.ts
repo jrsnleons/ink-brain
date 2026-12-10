@@ -2,6 +2,7 @@
 // mode, writing hand, pen button and auto-hide. A small external store so the toolbar, the canvases and the
 // settings page share one source of truth without prop plumbing. Everything touching storage is try/catch.
 import { useSyncExternalStore } from "react";
+import type { SmoothLevel } from "@/lib/ink/types";
 import { DEFAULT_PRESETS, PRESET_COUNT, RANGES, snapWidth, type ToolKind } from "./slider";
 
 export const INK = "ink";
@@ -26,6 +27,8 @@ export interface ToolSettings {
   hand: Hand;
   autoHide: boolean;
   penButton: PenButton;
+  /** Stroke smoothing for new strokes (0 Off .. 3 Strong). Each stroke stores its own level. */
+  smoothing: SmoothLevel;
   /** Custom colours the person picked (most recent first, up to 6). */
   customColors: string[];
 }
@@ -41,6 +44,7 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   hand: "right",
   autoHide: true,
   penButton: "eraser",
+  smoothing: 0,
   customColors: [],
 };
 
@@ -93,6 +97,7 @@ export function sanitizeSettings(raw: unknown): ToolSettings {
     hand: o.hand === "left" ? "left" : "right",
     autoHide: typeof o.autoHide === "boolean" ? o.autoHide : d.autoHide,
     penButton: o.penButton === "highlighter" || o.penButton === "off" || o.penButton === "eraser" ? o.penButton : d.penButton,
+    smoothing: o.smoothing === 0 || o.smoothing === 1 || o.smoothing === 2 || o.smoothing === 3 ? o.smoothing : d.smoothing,
     customColors: Array.isArray(o.customColors)
       ? o.customColors.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 6)
       : [],
@@ -135,6 +140,11 @@ export function withWidth(s: ToolSettings, kind: ToolKind, width: number): ToolS
 export function withColor(s: ToolSettings, kind: "pen" | "highlighter", color: string): ToolSettings {
   if (!isColor(color)) return s;
   return { ...s, [kind]: { ...s[kind], color } };
+}
+
+/** Set the stroke smoothing level for new strokes. Pure. */
+export function withSmoothing(s: ToolSettings, level: SmoothLevel): ToolSettings {
+  return s.smoothing === level ? s : { ...s, smoothing: level };
 }
 
 export function withCustomColor(s: ToolSettings, color: string): ToolSettings {

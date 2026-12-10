@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { drawStroke, drawStrokes } from "@/lib/ink/render";
-import { simplifyPoints } from "@/lib/ink/simplify";
-import type { InkPoint, Stroke } from "@/lib/ink/types";
+import { simplifyForLevel } from "@/lib/ink/simplify";
+import { getToolSettings } from "@/lib/tools/settings";
+import type { InkPoint, SmoothLevel, Stroke } from "@/lib/ink/types";
 import { recognizeLine } from "@/lib/handwriting/recognize";
 import { DUR, useExit } from "@/lib/motion";
 import { markPenSeen, usePenSeen } from "./usePenSeen";
@@ -79,7 +80,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
 
   const strokesRef = useRef<Stroke[]>([]);
   const convertingRef = useRef<Set<string>>(new Set());
-  const activeRef = useRef<{ pointerId: number; t0: number; points: InkPoint[] } | null>(null);
+  const activeRef = useRef<{ pointerId: number; t0: number; points: InkPoint[]; smooth: SmoothLevel } | null>(null);
   const timerRef = useRef<number | undefined>(undefined);
   const rafRef = useRef(0);
   const lastPenRef = useRef(0);
@@ -181,7 +182,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
     ctx.clearRect(0, 0, c.width, c.height);
     drawStrokes(ctx, strokesRef.current, { paper: "black" });
     const a = activeRef.current;
-    if (a) drawStroke(ctx, { id: "live", tool: "pen", color: INK, size: INK_SIZE, points: a.points }, { paper: "black" });
+    if (a) drawStroke(ctx, { id: "live", tool: "pen", color: INK, size: INK_SIZE, smooth: a.smooth, points: a.points }, { paper: "black" });
   }, []);
   const schedule = useCallback(() => {
     if (!rafRef.current) rafRef.current = requestAnimationFrame(paint);
@@ -268,7 +269,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
     }
     window.clearTimeout(timerRef.current);
     if (statusRef.current === "error" || statusRef.current === "unauth") setStat("idle");
-    activeRef.current = { pointerId: e.pointerId, t0: e.timeStamp, points: [point(e, e.timeStamp)] };
+    activeRef.current = { pointerId: e.pointerId, t0: e.timeStamp, points: [point(e, e.timeStamp)], smooth: getToolSettings().smoothing };
     schedule();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -293,7 +294,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
     if (a.points.length > 0) {
       commit([
         ...strokesRef.current,
-        { id: crypto.randomUUID(), tool: "pen", color: INK, size: INK_SIZE, points: simplifyPoints(a.points, 0.5) },
+        { id: crypto.randomUUID(), tool: "pen", color: INK, size: INK_SIZE, smooth: a.smooth, points: simplifyForLevel(a.points, a.smooth) },
       ]);
       armTimer();
     }

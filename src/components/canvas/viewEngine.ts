@@ -12,8 +12,8 @@ import { hitStrokesAlong, eraseAreaAlong } from "@/lib/ink/erase";
 import { cloneStrokes, deleteStrokes, recolorStrokes, selectStrokesInLasso, selectionBounds, translateStrokes } from "@/lib/ink/lasso";
 import { getToolSettings, getPenActivity, setPenActivity, toolStyle } from "@/lib/tools/settings";
 import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
-import { simplifyPoints } from "@/lib/ink/simplify";
-import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke, type Viewport } from "@/lib/ink/types";
+import { simplifyForLevel } from "@/lib/ink/simplify";
+import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type SmoothLevel, type Stroke, type Viewport } from "@/lib/ink/types";
 import { drawInfiniteBackground } from "@/lib/viewport/background";
 import { columnHeight, pageHeightAt, pageIndexAtY, pageTops, sameHeights } from "@/lib/viewport/layout";
 import {
@@ -127,6 +127,8 @@ interface Draw {
   /** Colour and width this stroke is drawn with (fixed when it starts). */
   color: string;
   size: number;
+  /** Smoothing level this stroke is drawn and stored with (fixed when it starts). */
+  smooth: SmoothLevel;
   /** Eraser: circle radius in page units and whether it cuts strokes (area) or removes them whole. */
   radius: number;
   area: boolean;
@@ -604,6 +606,7 @@ export class ViewEngine {
       meta: mode === "eraser" ? {} : (cfg.strokeMeta?.() ?? {}),
       color,
       size,
+      smooth: ts.smoothing,
       radius: eraserRadius(ts),
       area: ts.eraserMode === "area",
       startX: found.x,
@@ -654,6 +657,7 @@ export class ViewEngine {
       meta: {},
       color: "",
       size: 0,
+      smooth: 2,
       radius: 0,
       area: false,
       lasso: kind,
@@ -901,7 +905,8 @@ export class ViewEngine {
         tool: a.mode,
         color: a.color,
         size: a.size,
-        points: simplifyPoints(a.points, 0.5),
+        smooth: a.smooth,
+        points: simplifyForLevel(a.points, a.smooth),
         ...a.meta,
       };
       const next = [...(this.data[a.page] ?? []), stroke];
@@ -1230,7 +1235,7 @@ export class ViewEngine {
       ctx.closePath();
       ctx.fill();
     } else {
-      drawStroke(ctx, { id: "live", tool: a.mode as "pen" | "highlighter", color: a.color, size: a.size, points: a.points }, { paper });
+      drawStroke(ctx, { id: "live", tool: a.mode as "pen" | "highlighter", color: a.color, size: a.size, smooth: a.smooth, points: a.points }, { paper });
     }
     ctx.restore();
   }

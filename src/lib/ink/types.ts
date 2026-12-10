@@ -4,6 +4,11 @@ export type InkPoint = { x: number; y: number; pressure: number; t: number };
 
 export type InkTool = "pen" | "highlighter";
 
+/** Stroke smoothing: 0 Off (as captured), 1 Light, 2 Medium, 3 Strong. */
+export type SmoothLevel = 0 | 1 | 2 | 3;
+/** Strokes saved before the setting existed have no `smooth`; they render as Medium, exactly as they always did. */
+export const DEFAULT_SMOOTH: SmoothLevel = 2;
+
 export type Stroke = {
   id: string;
   tool: InkTool;
@@ -14,6 +19,8 @@ export type Stroke = {
   points: InkPoint[];
   /** Watch & write: video position (seconds) when the stroke began. */
   video_time_s?: number;
+  /** Smoothing level the stroke was written with. Missing = Medium (older strokes). */
+  smooth?: SmoothLevel;
 };
 
 /** How the page is shown on screen: pan (page units), zoom and rotation (degrees). Never changes stroke data. */

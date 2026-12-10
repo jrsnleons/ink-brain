@@ -15,6 +15,7 @@ import {
   withColor,
   withCustomColor,
   withPreset,
+  withSmoothing,
   withWidth,
   type EraserMode,
 } from "@/lib/tools/settings";
@@ -430,6 +431,7 @@ export function Toolbar<T extends ViewTool = CanvasTool>(p: ToolbarProps<T>) {
           onColor={(c) => change((s) => withColor(s, panel === "highlighter" ? "highlighter" : "pen", c))}
           onCustomColor={(c) => change((s) => withCustomColor(withColor(s, panel === "highlighter" ? "highlighter" : "pen", c), c))}
           onEraserMode={(m: EraserMode) => change((s) => ({ ...s, eraserMode: m }))}
+          onSmoothing={(v) => change((s) => withSmoothing(s, v))}
         />
       </div>
     ) : null;
