@@ -41,4 +41,6 @@ npm run cap:sync        # build the web app and copy it into android/
 npx cap open android    # open in Android Studio, then Run / Build APK
 ```
 
+CI builds the APK on every push to `main` (GitHub Actions, artifact `inkbrain-<version>-<debug|release>.apk`). Setup, installing on the HUAWEI MatePad Mini and signing: see [docs/ANDROID.md](./docs/ANDROID.md).
+
 The `inkbrain://auth-callback` deep link is registered on `MainActivity` (currently unused: sign-in is password only). See [supabase/README.md](./supabase/README.md) for backend setup.

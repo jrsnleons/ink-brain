@@ -1,0 +1,167 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, "phase-5-*"]
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to attach the APK to a GitHub Release on tags
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Public values only (repository Variables, not Secrets). Nothing secret goes into the APK.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://duojyajexlptvqpnenqg.supabase.co' }}
+      # The publishable key is meant for clients (row-level security protects the data); it is not a secret.
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_ytd9G_Bv_DXi5a92qeZFyg_d82UNCOg' }}
+      NEXT_PUBLIC_API_BASE: ${{ vars.NEXT_PUBLIC_API_BASE || 'https://inkbrain-one.vercel.app' }}
+      NEXT_PUBLIC_OWNER_EMAIL: ${{ vars.NEXT_PUBLIC_OWNER_EMAIL }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required repository variables
+        run: |
+          missing=0
+          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository variable $v is not set. Add it under Settings > Secrets and variables > Actions > Variables (see docs/ANDROID.md)."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Decide signing and version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          # Always an optimised release build (R8 + resource shrinking, not debuggable).
+          echo "type=release" >> "$GITHUB_OUTPUT"
+          echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
+          echo "apk=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+          echo "debuggable=0" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "signing=secrets" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Signing secrets are not set: signing with the cached sideload key (see docs/ANDROID.md)."
+            echo "signing=sideload" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the static app (CAPACITOR=1)
+        run: CAPACITOR=1 npm run build
+
+      - name: Sync Capacitor
+        env:
+          CAP_DEBUG: ${{ steps.meta.outputs.debuggable }}
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Use signing key from secrets
+        if: steps.meta.outputs.signing == 'secrets'
+        run: |
+          KS="$RUNNER_TEMP/inkbrain.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          {
+            echo "INKBRAIN_KEYSTORE_FILE=$KS"
+            echo "INKBRAIN_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "INKBRAIN_KEY_ALIAS=$KEY_ALIAS"
+            echo "INKBRAIN_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # Without secrets, keep ONE sideload key in the Actions cache so every APK is signed
+      # the same way and installs over the previous one (keeps the app's data). This key is
+      # for personal sideloading only; it is not committed anywhere.
+      - name: Restore sideload signing key
+        if: steps.meta.outputs.signing == 'sideload'
+        uses: actions/cache@v4
+        with:
+          path: ~/.inkbrain-signing
+          key: inkbrain-sideload-keystore-v1
+
+      - name: Use sideload signing key
+        if: steps.meta.outputs.signing == 'sideload'
+        run: |
+          KS="$HOME/.inkbrain-signing/sideload.keystore"
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias inkbrain \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass inkbrain-sideload -keypass inkbrain-sideload \
+              -dname "CN=Inkbrain, O=Personal"
+          fi
+          {
+            echo "INKBRAIN_KEYSTORE_FILE=$KS"
+            echo "INKBRAIN_KEYSTORE_PASSWORD=inkbrain-sideload"
+            echo "INKBRAIN_KEY_ALIAS=inkbrain"
+            echo "INKBRAIN_KEY_PASSWORD=inkbrain-sideload"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew ${{ steps.meta.outputs.task }} \
+            -PversionName="${{ steps.meta.outputs.version }}" \
+            -PversionCode="${{ github.run_number }}"
+          # Fail if the release APK is not signed (an unsigned APK cannot be installed).
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | head -3
+
+      - name: Name the APK
+        id: apk
+        run: |
+          NAME="inkbrain-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.type }}.apk"
+          cp "${{ steps.meta.outputs.apk }}" "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.apk.outputs.name }}
+
+      # Rolling "Latest APK" release so the newest build is always one tap away
+      # (direct .apk link, no zip). Uses the workflow's own GITHUB_TOKEN.
+      - name: Publish "Latest APK" release
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create apk-latest "${{ steps.apk.outputs.name }}#inkbrain-latest.apk" \
+            --target "${{ github.sha }}" \
+            --title "Latest APK (${{ github.ref_name }}, build ${{ github.run_number }})" \
+            --notes "Newest Inkbrain build for the MatePad Mini from \`${{ github.ref_name }}\` (${{ github.sha }}). Optimised release APK, no Google services. Download the .apk below and open it on the tablet." \
+            --prerelease

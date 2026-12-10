@@ -29,7 +29,7 @@ The Anthropic API key stays on the server. Never ship it in the client or the AP
   - sepia `page #F3E9D2, ink #3B2A18, rule #E0D0B0, accent #8A4A1F`
   - white `page #FFFFFF, ink #1E2B47, rule #E6E2D8, accent #6D4FC2`
   - black `page #0B0B0C, ink #ECE6D6, rule #1F1F23, accent #B9A2FF`
-- Paper patterns: lined, dotted, grid, blank.
+- Paper patterns: dotted, grid, blank (default dotted; watch & write grid). "Lined" was removed; notes stored as `lined` draw as dotted (`effectivePattern`).
 - Fonts: Inter (UI), Newsreader (headings and text view), Caveat (stand-in for ink in mockups only).
 - Touch targets at least 44px. Visible focus rings.
 - **Every text box can be written into with the pen** (use `HwInput` / `HwTextarea` from `src/components/handwriting`). A pen touch opens a writing strip that converts to text; a finger or mouse uses the normal keyboard. Password fields are keyboard only.
@@ -70,3 +70,4 @@ Each phase is a separate PR, reviewed by the orchestrator before merge.
 ## Working rules
 - Small PRs, one per phase or sub-feature, each with screenshots.
 - Keep this file and `CLAUDE.md` up to date when decisions change.
+- **Paper pass:** a new journal entry is one tall page (page 0, width 1000) that grows by 1414 units when a stroke ends within 600 units of the bottom. Older multi-page journals keep their stacked pages. Convert reads a tall page in 1000x1414 windows (120 overlap), one reader call per window with ink, merged in page units (`src/lib/journalLong.ts`).

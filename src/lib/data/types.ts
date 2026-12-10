@@ -1,7 +1,7 @@
 import type { PaperId, PatternId } from "@/lib/paper";
 import type { Stroke } from "@/lib/ink/types";
 
-export type NoteType = "journal" | "freeform" | "video" | "webclip" | "quick";
+export type NoteType = "journal" | "freeform" | "video" | "webclip" | "quick" | "devotional";
 
 export type Notebook = {
   id: string;
@@ -208,4 +208,82 @@ export type SearchHit = {
 export interface SearchStore {
   /** Full-text search over block text and note titles (and video URLs for video notes). Empty query → []. */
   search(query: string, opts?: { limit?: number; type?: NoteType }): Promise<SearchHit[]>;
+}
+
+// ---------------------------------------------------------------------------
+// Devotionals (imported daily devotional with writing pages)
+// ---------------------------------------------------------------------------
+
+/** One passage chunk of a devotional, with its verse text from bolls.life. Same shape as bible/types Passage. */
+export type DevoPassage = {
+  ref: VerseRefInput;
+  translation: BibleTranslation;
+  label: string;
+  verses: { verse: number; text: string }[];
+};
+
+/** What the importer gives the store (the /api/devo payload without display-only fields). */
+export type ImportedDevotional = {
+  source_id: string;
+  source_url: string;
+  title: string;
+  /** YYYY-MM-DD, or null when unknown. */
+  date: string | null;
+  passage_ref: string;
+  passage: DevoPassage[];
+  questions: string[];
+  reading: string[];
+  site_prayer: string | null;
+};
+
+/** A writing page of the devotional note: one per question, then reflect, then prayer. */
+export type DevoSection = {
+  /** "q1", "q2", ..., "reflect", "prayer" */
+  key: string;
+  kind: "question" | "reflect" | "prayer";
+  label: string;
+  page_index: number;
+};
+
+export type ApplicationItem = { id: string; text: string; done: boolean };
+
+export type Devotional = {
+  id: string;
+  note_id: string;
+  source_id: string | null;
+  source_url: string | null;
+  title: string;
+  devo_date: string | null;
+  passage_ref: string | null;
+  passage: DevoPassage[];
+  questions: string[];
+  reading: string[];
+  site_prayer: string | null;
+  sections: DevoSection[];
+  application: ApplicationItem[];
+  created_at: string;
+  updated_at: string;
+};
+
+/** Page geometry for devotional writing pages. Pages grow as the user writes (the UI handles growth). */
+export const DEVO_PAGE_WIDTH = 1000;
+export const DEVO_QUESTION_HEIGHT = 700;
+export const DEVO_LONG_HEIGHT = 1414;
+
+/** Implemented by LocalStore and SupabaseStore. */
+export interface DevotionalStore {
+  /**
+   * Creates the note (type "devotional", sepia, dotted by default), one empty page per writing
+   * section in order (each question, then reflect, then prayer) and the devotionals row.
+   * If this source_id was already imported, returns the existing note and devotional instead.
+   */
+  createDevotional(
+    fromImport: ImportedDevotional,
+    opts?: { paper?: PaperId; pattern?: PatternId },
+  ): Promise<{ note: Note; devotional: Devotional }>;
+  getDevotionalByNote(noteId: string): Promise<Devotional | null>;
+  /** Newest devotional date first (undated last). */
+  listDevotionals(limit?: number): Promise<Devotional[]>;
+  findDevotionalBySource(sourceId: string): Promise<Devotional | null>;
+  updateApplication(devotionalId: string, items: ApplicationItem[]): Promise<Devotional>;
 }

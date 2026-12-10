@@ -70,7 +70,7 @@ export function Rail() {
     <nav
       ref={navRef}
       aria-label="Main"
-      className="relative hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 md:flex"
+      className="relative hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 tab:flex"
     >
       {/* One pill that slides to the active item (transform only). */}
       <span

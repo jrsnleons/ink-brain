@@ -44,7 +44,7 @@ export function BottomTabs() {
     <nav
       ref={navRef}
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(72px+env(safe-area-inset-bottom))] items-center justify-around border-t border-border bg-bg px-2 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(72px+env(safe-area-inset-bottom))] items-center justify-around border-t border-border bg-bg px-2 pb-[calc(6px+env(safe-area-inset-bottom))] tab:hidden"
     >
       {/* A short bar above the active tab slides between tabs (transform only). */}
       <span

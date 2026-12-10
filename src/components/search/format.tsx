@@ -7,6 +7,7 @@ export const TYPE_LABEL: Record<NoteType, string> = {
   freeform: "Freeform",
   video: "Watch & write",
   webclip: "Web clip",
+  devotional: "Devotional",
 };
 
 /** Dot colour per note type (the design's dark-theme tag colours). */
@@ -16,6 +17,7 @@ export const TYPE_COLOR: Record<NoteType, string> = {
   freeform: "#E8B871",
   video: "#F59A8E",
   webclip: "#8CC4F2",
+  devotional: "#D9B26F",
 };
 
 export type Filter = "all" | "journal" | "quick" | "freeform" | "video";

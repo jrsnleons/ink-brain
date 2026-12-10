@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<NoteType, string> = {
   freeform: "Freeform",
   video: "Watch & write",
   webclip: "Web clip",
+  devotional: "Devotional",
 };
 
 /** "Today", "Yesterday", "3 days ago", else "Nov 30". */

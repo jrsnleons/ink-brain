@@ -20,6 +20,12 @@
   --chrome-success: #34d399;
 }
 
+/* Tablet layout (rail instead of bottom tabs) starts here, below Tailwind md (768px):
+   the MatePad Mini is ~753 CSS px wide in portrait. */
+@theme {
+  --breakpoint-tab: 700px;
+}
+
 @theme inline {
   --color-bg: var(--chrome-bg);
   --color-surface: var(--chrome-surface);

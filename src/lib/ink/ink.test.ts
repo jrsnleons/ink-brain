@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./history";
 import { distToSegment, hitStrokes, hitStrokesAlong } from "./erase";
 import { simplifyPoints } from "./simplify";
-import { dotPoints, gridLines, ruleYs } from "./pattern";
+import { dotPoints, gridLines } from "./pattern";
 import { getOutline, hasRealPressure, lighten, resolveColor } from "./render";
 import { PAPERS } from "@/lib/paper";
 import type { InkPoint, Stroke } from "./types";
@@ -71,12 +71,6 @@ describe("simplify", () => {
 });
 
 describe("pattern geometry", () => {
-  it("rules start at the top margin every 40", () => {
-    const ys = ruleYs(1414);
-    expect(ys[0]).toBe(120);
-    expect(ys[1] - ys[0]).toBe(40);
-    expect(ys[ys.length - 1]).toBeLessThan(1414);
-  });
   it("dots and grid use 32 spacing", () => {
     const d = dotPoints(1000, 1414);
     expect(d[0]).toEqual([32, 32]);
@@ -84,6 +78,8 @@ describe("pattern geometry", () => {
     const g = gridLines(1000, 1414);
     expect(g.xs[0]).toBe(32);
     expect(g.ys[1] - g.ys[0]).toBe(32);
+    expect(dotPoints(1000, 4000, 1000, 1100)[0]).toEqual([32, 1024]);
+    expect(gridLines(1000, 4000, 1000, 1100).ys[0]).toBe(1024);
   });
 });
 

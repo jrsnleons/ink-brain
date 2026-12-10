@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BottomTabs } from "./BottomTabs";
 import { FocusProvider, useFocusMode } from "./FocusMode";
+import { NativeInit } from "@/lib/native/NativeInit";
 import { Rail } from "./Rail";
 
 /** The note editor owns the whole main area (no padding, no outer scroll) and hides the phone tab bar. */
@@ -27,7 +28,7 @@ function Shell({ children }: { children: ReactNode }) {
         className={
           immersive
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
-            : "m-route flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 md:px-9 md:pb-8"
+            : "m-route flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 tab:px-9 tab:pb-8"
         }
       >
         {children}
@@ -40,6 +41,7 @@ function Shell({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <FocusProvider>
+      <NativeInit />
       <Shell>{children}</Shell>
     </FocusProvider>
   );

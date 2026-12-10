@@ -1,8 +1,12 @@
 import { createStore, del, get, set, values, type UseStore } from "idb-keyval";
 import {
   DEFAULT_SETTINGS,
+  type ApplicationItem,
   type Block,
   type BlockInput,
+  type Devotional,
+  type DevotionalStore,
+  type ImportedDevotional,
   type KnowledgeStore,
   type Link,
   type Note,
@@ -32,6 +36,8 @@ import {
   validateVerseRef,
 } from "./prayerUtil";
 import { matchText, queryTerms } from "./searchUtil";
+import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
+import type { PaperId, PatternId } from "@/lib/paper";
 
 type Stores = {
   notebooks: UseStore;
@@ -44,13 +50,14 @@ type Stores = {
   settings: UseStore;
   prayers: UseStore;
   verseRefs: UseStore;
+  devotionals: UseStore;
 };
 type BlockTag = { block_id: string; tag_id: string };
 
 const now = () => new Date().toISOString();
 
 /** On-device store backed by IndexedDB (one object store per entity). */
-export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore {
+export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore, DevotionalStore {
   readonly kind = "local" as const;
   private stores: Stores | null = null;
 
@@ -71,6 +78,7 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
         settings: createStore(`${this.dbName}-settings`, "kv"),
         prayers: createStore(`${this.dbName}-prayers`, "kv"),
         verseRefs: createStore(`${this.dbName}-verse_refs`, "kv"),
+        devotionals: createStore(`${this.dbName}-devotionals`, "kv"),
       };
     }
     return this.stores;
@@ -136,7 +144,82 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
     const links = await values<Link>(this.s().links);
     await Promise.all(links.filter((l) => l.to_note_id === id).map((l) => del(l.id, this.s().links)));
     await Promise.all(pages.map((p) => del(p.id, this.s().pages)));
+    // The devotional row goes with its note (cascade in Supabase).
+    const devos = await values<Devotional>(this.s().devotionals);
+    await Promise.all(devos.filter((d) => d.note_id === id).map((d) => del(d.id, this.s().devotionals)));
     await del(id, this.s().notes);
+  }
+
+  // ---- Devotionals ----
+
+  async createDevotional(
+    from: ImportedDevotional,
+    opts?: { paper?: PaperId; pattern?: PatternId },
+  ): Promise<{ note: Note; devotional: Devotional }> {
+    const existing = await this.findDevotionalBySource(from.source_id);
+    if (existing) {
+      const note = await this.getNote(existing.note_id);
+      if (note) return { note, devotional: existing };
+    }
+    const note = await this.createNote({
+      type: "devotional",
+      title: noteTitleFor(from),
+      paper: opts?.paper ?? "sepia",
+      pattern: opts?.pattern ?? "dotted",
+    });
+    const sections = buildSections(from.questions);
+    for (const spec of pageSpecs(sections)) {
+      await this.savePage({ note_id: note.id, index: spec.index, strokes: [], width: spec.width, height: spec.height });
+    }
+    const t = now();
+    const devotional: Devotional = {
+      id: crypto.randomUUID(),
+      note_id: note.id,
+      source_id: from.source_id,
+      source_url: from.source_url,
+      title: from.title,
+      devo_date: from.date,
+      passage_ref: from.passage_ref,
+      passage: from.passage,
+      questions: from.questions,
+      reading: from.reading,
+      site_prayer: from.site_prayer,
+      sections,
+      application: [],
+      created_at: t,
+      updated_at: t,
+    };
+    await set(devotional.id, devotional, this.s().devotionals);
+    return { note, devotional };
+  }
+
+  async getDevotionalByNote(noteId: string): Promise<Devotional | null> {
+    const all = await values<Devotional>(this.s().devotionals);
+    return all.find((d) => d.note_id === noteId) ?? null;
+  }
+
+  async listDevotionals(limit?: number): Promise<Devotional[]> {
+    const all = await values<Devotional>(this.s().devotionals);
+    all.sort((a, b) => {
+      const da = a.devo_date ?? "";
+      const db = b.devo_date ?? "";
+      if (da !== db) return da < db ? 1 : -1;
+      return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0;
+    });
+    return limit ? all.slice(0, limit) : all;
+  }
+
+  async findDevotionalBySource(sourceId: string): Promise<Devotional | null> {
+    const all = await values<Devotional>(this.s().devotionals);
+    return all.find((d) => d.source_id === sourceId) ?? null;
+  }
+
+  async updateApplication(devotionalId: string, items: ApplicationItem[]): Promise<Devotional> {
+    const existing = await get<Devotional>(devotionalId, this.s().devotionals);
+    if (!existing) throw new Error("Devotional not found");
+    const next: Devotional = { ...existing, application: cleanApplication(items), updated_at: now() };
+    await set(devotionalId, next, this.s().devotionals);
+    return next;
   }
 
   async listPages(noteId: string): Promise<Page[]> {
