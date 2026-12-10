@@ -12,6 +12,7 @@ import { useToolbarLayout } from "@/components/canvas/toolbarLayout";
 import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 import { useAuth } from "@/lib/auth";
 import { getStore, type Note, type NotesStore } from "@/lib/data";
+import { createTitleCommitter, type LinkStore, type TitleCommitter } from "@/lib/links/service";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, replacePresent, undoHistory, type History } from "@/lib/ink/history";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
 import { freeformPageSize } from "@/lib/viewport/freeform";
@@ -110,6 +111,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const savedRef = useRef<Array<Stroke[] | undefined>>([]);
   const pageIdsRef = useRef<Array<string | undefined>>([]);
   const titleRef = useRef({ value: "", dirty: false });
+  const committerRef = useRef<TitleCommitter | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const noteIdRef = useRef(noteId);
@@ -151,6 +153,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
+        committerRef.current = createTitleCommitter(store as unknown as LinkStore & Parameters<typeof createTitleCommitter>[0], noteId, n.title);
         setViewport(loadView(noteId));
         setLockedState(loadLock());
         setNote(n);
@@ -276,6 +279,23 @@ export function WatchEditor({ noteId }: { noteId: string }) {
     redo,
   });
 
+  /** On blur or leave: save, then rewrite [[links]] that used the old title (only for a real, settled rename). */
+  const commitTitle = useCallback(async () => {
+    await doFlush();
+    const c = committerRef.current;
+    if (!c || titleRef.current.dirty) return;
+    await c.commit(titleRef.current.value).catch((err) => console.error("link rewrite failed", err));
+  }, [doFlush]);
+
+  useEffect(() => {
+    const onPageHide = () => void commitTitle();
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      void commitTitle();
+    };
+  }, [commitTitle]);
+
   const onTitle = (value: string) => {
     setTitle(value);
     titleRef.current = { value, dirty: true };
@@ -351,6 +371,7 @@ export function WatchEditor({ noteId }: { noteId: string }) {
           wrapperClassName="relative block min-w-0 flex-1"
           value={title}
           onChange={(e) => onTitle(e.target.value)}
+          onBlur={() => void commitTitle()}
           aria-label="Note title"
           placeholder="Untitled"
           className="h-11 w-full min-w-0 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
