@@ -1,7 +1,8 @@
 "use client";
 
 import { HwTextarea } from "@/components/handwriting/HandwritingField";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { DUR, exitMs, useListMotion } from "@/lib/motion";
 import type { BibleTranslation, Block, Link, Note, Tag, VerseRef } from "@/lib/data";
 import { PAPERS } from "@/lib/paper";
 import { normalizeTagName } from "@/lib/blocks";
@@ -42,6 +43,33 @@ function AutoText(props: { value: string; label: string; onChange(v: string): vo
   );
 }
 
+/** AI-suggested tag chip. Accepting morphs it from dashed to filled before the tag is added. */
+function SuggestedTag({ name, paper, onAccept }: { name: string; paper: { accent: string; page: string }; onAccept(): void }) {
+  const [accepted, setAccepted] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (accepted) return;
+        setAccepted(true);
+        timer.current = window.setTimeout(onAccept, exitMs(DUR.base));
+      }}
+      aria-label={`Add suggested tag ${name}`}
+      title="Suggested by AI. Tap to add"
+      className={`${HIT} m-chip flex h-7 items-center gap-1 rounded-full border border-dashed pl-2 pr-2.5 text-xs font-medium`}
+      style={{
+        borderColor: paper.accent,
+        background: accepted ? paper.accent : "transparent",
+        color: accepted ? paper.page : paper.accent,
+      }}
+    >
+      <PlusSmallIcon />#{name}
+    </button>
+  );
+}
+
 export interface TextViewProps {
   note: Note;
   /** Number of pages and whether each has ink. */
@@ -70,6 +98,10 @@ export function TextView(p: TextViewProps) {
   const paper = PAPERS[p.note.paper];
   const tagById = new Map(p.tags.map((t) => [t.id, t]));
   const tone = paperTone(p.note.paper);
+  const tagMotion = useListMotion(
+    p.blocks.flatMap((b) => (p.blockTags[b.id] ?? []).map((id) => `${b.id}:${id}`)),
+    "none",
+  );
   const cardStyle = {
     background: paper.page,
     color: paper.ink,
@@ -144,24 +176,14 @@ export function TextView(p: TextViewProps) {
                               type="button"
                               onClick={() => p.onOpenBlock(b.id)}
                               aria-label={`Tag ${t.name}. Open tags and links`}
-                              className={`${HIT} h-7 rounded-full px-2.5 text-xs font-medium`}
+                              className={`${HIT} h-7 rounded-full px-2.5 text-xs font-medium ${tagMotion(`${b.id}:${t.id}`, 0).className ?? ""}`}
                               style={{ background: paper.accent, color: paper.page }}
                             >
                               #{t.name}
                             </button>
                           ))}
                           {suggested.map((s) => (
-                            <button
-                              key={s}
-                              type="button"
-                              onClick={() => p.onAccept(b.id, s)}
-                              aria-label={`Add suggested tag ${s}`}
-                              title="Suggested by AI. Tap to add"
-                              className={`${HIT} flex h-7 items-center gap-1 rounded-full border border-dashed pl-2 pr-2.5 text-xs font-medium`}
-                              style={{ borderColor: paper.accent, color: paper.accent }}
-                            >
-                              <PlusSmallIcon />#{s}
-                            </button>
+                            <SuggestedTag key={s} name={s} paper={paper} onAccept={() => p.onAccept(b.id, s)} />
                           ))}
                           {linkCount > 0 && (
                             <button

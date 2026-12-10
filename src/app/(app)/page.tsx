@@ -18,6 +18,7 @@ import {
   type Prayer,
 } from "@/lib/data";
 import { createJournalNote } from "@/lib/journalNote";
+import { staggerProps } from "@/lib/motion";
 import { PAPERS } from "@/lib/paper";
 import { categoryColor, shortDate, yearsAgo } from "@/lib/prayers";
 
@@ -177,7 +178,7 @@ export default function Home() {
       {notes !== null && notes.length === 0 && (
       <section
         aria-labelledby="empty-title"
-        className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-[18px] border border-border-soft bg-surface px-6 py-10 text-center"
+        className="m-rise-in flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-[18px] border border-border-soft bg-surface px-6 py-10 text-center"
       >
         <h2 id="empty-title" className={sectionTitle}>
           No notes yet
@@ -200,7 +201,7 @@ export default function Home() {
           <Link
             href={`/note/?id=${encodeURIComponent(resume.note.id)}`}
             data-testid="continue-journal"
-            className={`order-1 flex min-h-[200px] flex-col gap-2 rounded-[18px] p-[18px] md:px-6 ${SPAN[4]}`}
+            className={`m-rise-in order-1 flex min-h-[200px] flex-col gap-2 rounded-[18px] p-[18px] md:px-6 ${SPAN[4]}`}
             style={{
               backgroundColor: PAPERS[resume.note.paper].page,
               backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 39px, ${PAPERS[resume.note.paper].rule} 39px 40px)`,
@@ -220,7 +221,8 @@ export default function Home() {
         )}
         <section
           aria-labelledby="prayers-title"
-          className={`order-3 flex flex-col gap-3 rounded-[18px] border border-border-soft bg-surface p-[18px] md:order-2 ${SPAN[2]}`}
+          style={{ animationDelay: "40ms" }}
+          className={`m-rise-in order-3 flex flex-col gap-3 rounded-[18px] border border-border-soft bg-surface p-[18px] md:order-2 ${SPAN[2]}`}
           data-testid="home-prayers"
         >
           <div className="flex items-center justify-between">
@@ -235,8 +237,8 @@ export default function Home() {
             <p className="text-sm text-text-muted">No prayer requests yet.</p>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {newest.map((r) => (
-                <li key={r.id}>
+              {newest.map((r, i) => (
+                <li key={r.id} {...staggerProps(i)}>
                   <Link href="/prayers/" className="flex min-h-11 items-start gap-2.5 py-1.5">
                     <span
                       aria-hidden="true"
@@ -261,7 +263,7 @@ export default function Home() {
           {translation ? (
             <VerseOfTheDay translation={translation} onJournal={() => void journalAboutVerse()} />
           ) : (
-            <div className="min-h-[150px] rounded-[18px] border border-[#1F1F1F] bg-[#0A0A0A]" aria-busy="true" />
+            <div className="m-skeleton min-h-[150px] rounded-[18px] border border-[#1F1F1F] bg-[#0A0A0A]" aria-busy="true" />
           )}
         </div>
         {otd && (
@@ -274,8 +276,8 @@ export default function Home() {
               On this day
             </h2>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {onThisDay.map(({ note, excerpt }) => (
-                <li key={note.id}>
+              {onThisDay.map(({ note, excerpt }, i) => (
+                <li key={note.id} {...staggerProps(i)}>
                   <Link
                     href={`/note/?id=${encodeURIComponent(note.id)}`}
                     className="flex min-h-11 flex-col gap-1 rounded-[10px] px-1 py-1 hover:bg-surface-2"
@@ -306,8 +308,8 @@ export default function Home() {
             Recent
           </h2>
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {notes.map((n) => (
-              <li key={n.id}>
+            {notes.map((n, i) => (
+              <li key={n.id} {...staggerProps(i)}>
                 <Link
                   href={`/note/?id=${encodeURIComponent(n.id)}`}
                   className="flex min-h-11 items-center gap-3.5 rounded-xl border border-border bg-surface px-3.5 hover:bg-surface-2"
