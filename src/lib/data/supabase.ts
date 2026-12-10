@@ -43,7 +43,7 @@ import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/
 import type { PaperId, PatternId } from "@/lib/paper";
 
 const NOTEBOOK_COLS = "id,name,default_paper,default_pattern";
-const NOTE_COLS = "id,notebook_id,type,title,paper,pattern,video_url,created_at,updated_at";
+const NOTE_COLS = "id,notebook_id,type,title,paper,pattern,video_url,layout,created_at,updated_at";
 const PAGE_COLS = "id,note_id,index,strokes,width,height";
 const BLOCK_COLS =
   'id,note_id,page_id,bbox,text,ink_ref,video_time_s,is_prayer,"order",suggested_tags,suggested_prayer,suggested_links,created_at,updated_at';
@@ -115,7 +115,7 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
   }
 
   async createNote(
-    input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url">>,
+    input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url" | "layout">>,
   ): Promise<Note> {
     const { data, error } = await this.db
       .from("notes")
@@ -126,6 +126,7 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
         pattern: input.pattern,
         notebook_id: input.notebook_id ?? null,
         video_url: input.video_url ?? null,
+        layout: input.layout ?? null,
       })
       .select(NOTE_COLS)
       .single();

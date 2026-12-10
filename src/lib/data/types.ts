@@ -3,6 +3,8 @@ import type { Stroke } from "@/lib/ink/types";
 
 export type NoteType = "journal" | "freeform" | "video" | "webclip" | "quick" | "devotional";
 
+export type NoteLayout = "page" | "freeform";
+
 export type Notebook = {
   id: string;
   name: string;
@@ -18,6 +20,8 @@ export type Note = {
   paper: PaperId;
   pattern: PatternId;
   video_url: string | null;
+  /** Video notes only: "freeform" writes on an endless canvas. null (or missing, from older saves) means a normal page. */
+  layout: NoteLayout | null;
   created_at: string;
   updated_at: string;
 };
@@ -38,7 +42,7 @@ export interface NotesStore {
   createNotebook(input: Omit<Notebook, "id">): Promise<Notebook>;
   listNotes(opts?: { notebookId?: string; limit?: number }): Promise<Note[]>;
   getNote(id: string): Promise<Note | null>;
-  createNote(input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url">>): Promise<Note>;
+  createNote(input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url" | "layout">>): Promise<Note>;
   updateNote(id: string, patch: Partial<Pick<Note, "title" | "paper" | "pattern" | "notebook_id">>): Promise<Note>;
   deleteNote(id: string): Promise<void>;
   listPages(noteId: string): Promise<Page[]>;

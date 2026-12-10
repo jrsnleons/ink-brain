@@ -60,6 +60,9 @@ type BlockTag = { block_id: string; tag_id: string };
 
 const now = () => new Date().toISOString();
 
+/** Notes saved before the layout field existed have none: that means a normal page. */
+const withLayout = (n: Note): Note => (n.layout === undefined ? { ...n, layout: null } : n);
+
 /** On-device store backed by IndexedDB (one object store per entity). */
 export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, SearchStore, DevotionalStore {
   readonly kind = "local" as const;
@@ -100,18 +103,19 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   }
 
   async listNotes(opts?: { notebookId?: string; limit?: number }): Promise<Note[]> {
-    let all = await values<Note>(this.s().notes);
+    let all = (await values<Note>(this.s().notes)).map(withLayout);
     if (opts?.notebookId) all = all.filter((n) => n.notebook_id === opts.notebookId);
     all.sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
     return opts?.limit ? all.slice(0, opts.limit) : all;
   }
 
   async getNote(id: string): Promise<Note | null> {
-    return (await get<Note>(id, this.s().notes)) ?? null;
+    const n = await get<Note>(id, this.s().notes);
+    return n ? withLayout(n) : null;
   }
 
   async createNote(
-    input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url">>,
+    input: Pick<Note, "type" | "title" | "paper" | "pattern"> & Partial<Pick<Note, "notebook_id" | "video_url" | "layout">>,
   ): Promise<Note> {
     const t = now();
     const note: Note = {
@@ -122,6 +126,7 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
       paper: input.paper,
       pattern: input.pattern,
       video_url: input.video_url ?? null,
+      layout: input.layout ?? null,
       created_at: t,
       updated_at: t,
     };

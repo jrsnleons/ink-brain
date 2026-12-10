@@ -33,6 +33,15 @@ describe("LocalStore", () => {
     expect(await store.getNote("missing")).toBeNull();
   });
 
+  it("keeps a video note's layout; a note without one is a page (null)", async () => {
+    const plain = await store.createNote({ ...base, title: "Plain" });
+    expect(plain.layout).toBeNull();
+    const free = await store.createNote({ ...base, type: "video", title: "Free", video_url: "https://youtu.be/dQw4w9WgXcQ", layout: "freeform" });
+    expect(free.layout).toBe("freeform");
+    expect((await store.getNote(free.id))?.layout).toBe("freeform");
+    expect((await store.listNotes()).map((n) => n.layout).sort()).toEqual(["freeform", null]);
+  });
+
   it("upserts pages by (note_id, index)", async () => {
     const note = await store.createNote({ ...base, title: "A" });
     const first = await store.savePage({ note_id: note.id, index: 0, strokes: [stroke("a")], width: 1000, height: 1414 });

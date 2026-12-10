@@ -5,7 +5,7 @@ import { Suspense, useState, useSyncExternalStore, type CSSProperties } from "re
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { PenIcon } from "@/components/shell/icons";
-import { getStore, type NoteType } from "@/lib/data";
+import { getStore, type NoteLayout, type NoteType } from "@/lib/data";
 import { journalTitle, setDearGod } from "@/lib/journal";
 import { PAPERS, PATTERNS, effectivePattern, type PaperId, type PickablePattern } from "@/lib/paper";
 import { parseYouTubeId, thumbnailUrl, watchUrl } from "@/lib/youtube";
@@ -81,12 +81,14 @@ function NewNoteForm() {
   const [paperChoice, setPaperChoice] = useState<PaperId | null>(null);
   const [patternChoice, setPatternChoice] = useState<PickablePattern | null>(null);
   const [dear, setDear] = useState(true);
+  const [layout, setLayout] = useState<NoteLayout>("page");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const def = TYPES.find((t) => t.id === type)!;
   const paper = paperChoice ?? def.paper;
-  const pattern = effectivePattern(patternChoice ?? def.pattern);
+  // A freeform video note starts on dots (an endless canvas); a page keeps the grid. A pattern the person picked wins.
+  const pattern = effectivePattern(patternChoice ?? (type === "video" && layout === "freeform" ? "dotted" : def.pattern));
   const p = PAPERS[paper];
   const dateLabel = new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
@@ -116,7 +118,7 @@ function NewNoteForm() {
         title: type === "journal" ? journalTitle() : "",
         paper,
         pattern,
-        ...(videoId ? { video_url: watchUrl(videoId) } : {}),
+        ...(videoId ? { video_url: watchUrl(videoId), layout } : {}),
       });
       if (type === "journal") setDearGod(note.id, dear);
       router.push(`/note/?id=${encodeURIComponent(note.id)}`);
@@ -218,6 +220,36 @@ function NewNoteForm() {
                 </p>
               )
             )}
+          </section>
+        )}
+
+        {type === "video" && (
+          <section className="flex flex-col gap-2.5" aria-labelledby="layout-title">
+            <h2 id="layout-title" className={sectionTitle}>
+              Layout
+            </h2>
+            <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="Layout">
+              {(
+                [
+                  { id: "page", label: "Page", desc: "A page you can zoom and move. Each line gets its video time." },
+                  { id: "freeform", label: "Freeform canvas", desc: "An endless canvas with a map. Write anywhere." },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  aria-pressed={layout === o.id}
+                  data-testid={`layout-${o.id}`}
+                  onClick={() => setLayout(o.id)}
+                  className={`${optionBase} flex min-h-[66px] flex-col gap-[3px] px-4 py-3 ${
+                    layout === o.id ? "border-accent bg-[#A78BFA14]" : "border-border-soft bg-surface"
+                  }`}
+                >
+                  <span className="text-[15px] font-semibold">{o.label}</span>
+                  <span className="text-[13px] leading-[18px] text-text-muted">{o.desc}</span>
+                </button>
+              ))}
+            </div>
           </section>
         )}
 

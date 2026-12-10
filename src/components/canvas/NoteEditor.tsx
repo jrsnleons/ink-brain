@@ -32,7 +32,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast, type ToastState } from "@/components/ui/Toast";
 import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type Stroke, type Viewport } from "@/lib/ink/types";
-import { parseViewport } from "@/lib/viewport/transform";
+import { loadLock, loadView, saveLock, saveView } from "@/lib/viewport/saved";
 import { bboxToWorld, freeformPageSize, renderFreeformForAI, type AiRegion } from "@/lib/viewport/freeform";
 import {
   canRedo,
@@ -48,6 +48,7 @@ import type { ViewTool } from "./InkCanvas";
 import { ViewportCanvas, type ViewApi } from "./ViewportCanvas";
 import { ViewHud } from "./ViewHud";
 import { Toolbar } from "./Toolbar";
+import { useTapUndo } from "./GesturePill";
 import { useToolbarLayout } from "./toolbarLayout";
 import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 
@@ -65,35 +66,6 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
   if (h.present.length >= count) return h;
   const extra = Array.from({ length: count - h.present.length }, (): Stroke[] => []);
   return replacePresent(h, [...h.present, ...extra]);
-}
-
-const VIEW_KEY = (id: string) => `inkbrain:view:${id}`;
-const LOCK_KEY = "inkbrain:view-lock";
-
-function loadView(noteId: string): Viewport | null {
-  try {
-    const raw = window.localStorage.getItem(VIEW_KEY(noteId));
-    // Old saves may carry a rotation; parseViewport drops it (the canvas no longer rotates).
-    return raw ? parseViewport(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveView(noteId: string, viewport: Viewport | null): void {
-  try {
-    if (viewport) window.localStorage.setItem(VIEW_KEY(noteId), JSON.stringify(viewport));
-  } catch {
-    /* private mode or blocked storage: the view just is not remembered */
-  }
-}
-
-function loadLock(): boolean {
-  try {
-    return window.localStorage.getItem(LOCK_KEY) === "1";
-  } catch {
-    return false;
-  }
 }
 
 export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; initialView?: View }) {
@@ -554,6 +526,13 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     scheduleSave();
   }, [scheduleSave]);
 
+  const tapUndo = useTapUndo({
+    canUndo: !!hist && canUndo(hist),
+    canRedo: !!hist && canRedo(hist),
+    undo,
+    redo,
+  });
+
   const addPage = useCallback(
     (api?: ViewApi) => {
       const index = pagesRef.current.length;
@@ -579,11 +558,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
 
   const setLocked = useCallback((on: boolean) => {
     setLockedState(on);
-    try {
-      window.localStorage.setItem(LOCK_KEY, on ? "1" : "0");
-    } catch {
-      /* the lock still applies for this visit */
-    }
+    saveLock(on);
   }, []);
 
   const onTitle = (value: string) => {
@@ -827,6 +802,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             penOnly={penOnly}
             viewport={viewport}
             onViewportChange={onViewportChange}
+            onTapGesture={tapUndo.onTapGesture}
             locked={locked}
             maxPageWidth={focus ? 860 : 1100}
             pageLabels={note.type === "journal" && !long}
@@ -921,6 +897,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           />
         )}
 
+        {tapUndo.pill}
         <Toast toast={toast} onClose={closeToast} />
       </div>
 
