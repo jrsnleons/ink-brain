@@ -1,7 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { toggleSidebar, useSidebarMode } from "@/lib/shell/sidebar";
+import { SidebarIcon } from "./icons";
 import { BottomTabs } from "./BottomTabs";
 import { FocusProvider, useFocusMode } from "./FocusMode";
 import { NativeInit } from "@/lib/native/NativeInit";
@@ -17,9 +19,36 @@ function Shell({ children }: { children: ReactNode }) {
   const immersive = isNoteRoute(pathname);
   const { focus } = useFocusMode();
   const hideRail = immersive && focus;
+  const sidebar = useSidebarMode();
+
+  // Ctrl/Cmd + \ shows or hides the sidebar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "\\" || e.code === "Backslash")) {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-bg text-text">
       {!hideRail && <Rail />}
+      {!hideRail && sidebar === "hidden" && (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label="Show sidebar"
+          title="Show sidebar (Ctrl+\\)"
+          data-testid="sidebar-show"
+          className={`m-rise-in fixed left-2 z-40 hidden size-11 items-center justify-center rounded-xl border border-border bg-black text-text-muted opacity-70 hover:opacity-100 focus-visible:opacity-100 tab:flex ${
+            immersive ? "top-16" : "top-2"
+          }`}
+        >
+          <SidebarIcon />
+        </button>
+      )}
       <main
         id="main"
         // Content fades and rises in on route changes while the rail and tabs stay put.
@@ -28,7 +57,7 @@ function Shell({ children }: { children: ReactNode }) {
         className={
           immersive
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
-            : "m-route flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 tab:px-9 tab:pb-8"
+            : `@container m-route flex min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-[calc(88px+env(safe-area-inset-bottom))] tab:px-6 tab:pb-8 rail:px-9 ${sidebar === "hidden" ? "pt-6 tab:pt-[60px]" : "pt-6"}`
         }
       >
         {children}

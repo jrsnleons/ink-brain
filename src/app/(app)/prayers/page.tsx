@@ -174,7 +174,7 @@ export default function PrayersPage() {
       <header className="flex items-end gap-4">
         <div className="flex flex-1 flex-col gap-1">
           <PageTitle>Prayers</PageTitle>
-          <span className="hidden text-[13px] text-text-muted md:block">
+          <span className="hidden text-[13px] text-text-muted @wide:block">
             Requests you write in your journal show up here. Mark them answered and look back on what God did.
           </span>
         </div>
@@ -182,16 +182,16 @@ export default function PrayersPage() {
           type="button"
           onClick={() => setAdding(true)}
           aria-label="New prayer request"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent md:h-11 md:w-auto md:gap-2 md:rounded-xl md:px-4 md:text-sm md:font-semibold"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent @wide:h-11 @wide:w-auto @wide:gap-2 @wide:rounded-xl @wide:px-4 @wide:text-sm @wide:font-semibold"
         >
           <PlusIcon size={18} />
-          <span className="hidden md:inline">New prayer request</span>
+          <span className="hidden @wide:inline">New prayer request</span>
         </button>
       </header>
 
       <div className="flex gap-6">
         <section className="flex min-w-0 flex-1 flex-col gap-3.5" aria-label="Prayer list">
-          <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:gap-2.5">
+          <div className="flex flex-col gap-2.5 @wide:flex-row @wide:items-center @wide:gap-2.5">
             <Segmented<Tab>
               label="Show"
               value={tab}
@@ -201,7 +201,7 @@ export default function PrayersPage() {
                 { id: "answered", label: <>Answered <span className="text-xs text-text-muted">{answered.length}</span></> },
               ]}
               className="flex gap-1 rounded-xl border border-[#1F1F1F] bg-[#0D0D0D] p-1"
-              buttonClassName="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium md:h-9 md:flex-none"
+              buttonClassName="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium @wide:h-9 @wide:flex-none"
               activeClassName="text-white"
               inactiveClassName="text-[#BDBDBD] hover:text-white"
               thumbClassName="rounded-lg bg-[#1F1F1F]"
@@ -275,7 +275,7 @@ export default function PrayersPage() {
           )}
         </section>
 
-        <aside className="hidden w-[330px] shrink-0 flex-col gap-3.5 lg:flex" aria-label="Summary">
+        <aside className="hidden w-[330px] shrink-0 flex-col gap-3.5 @[60rem]:flex" aria-label="Summary">
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-0.5 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3.5">
               <span className="font-serif text-[30px] font-semibold text-[#86D9A8]" data-testid="stat-answered">

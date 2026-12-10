@@ -136,12 +136,12 @@ export default function TagsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 md:gap-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 @wide:gap-5">
       <div className="flex items-end gap-4">
         <div className="flex-1">
           <PageTitle>Tags</PageTitle>
         </div>
-        <span className="hidden pb-1 text-[13px] text-text-muted md:block">Tag any paragraph by tapping it in the Text view</span>
+        <span className="hidden pb-1 text-[13px] text-text-muted @wide:block">Tag any paragraph by tapping it in the Text view</span>
       </div>
 
       {error && (
@@ -167,7 +167,7 @@ export default function TagsPage() {
         </section>
       ) : (
         <div className="flex min-h-0 flex-1 gap-6">
-          <div className={`flex w-full min-w-0 flex-col gap-3 md:w-[260px] md:shrink-0 ${detailVisibleOnPhone ? "max-md:hidden" : ""}`}>
+          <div className={`flex w-full min-w-0 flex-col gap-3 @wide:w-[260px] @wide:shrink-0 ${detailVisibleOnPhone ? "@max-wide:hidden" : ""}`}>
             <label className="relative block">
               <span className="sr-only">Search tags</span>
               <span className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-text-muted">
@@ -213,12 +213,12 @@ export default function TagsPage() {
           {current && (
             <section
               aria-label={`Paragraphs tagged ${current.name}`}
-              className={`min-w-0 flex-1 flex-col gap-3 overflow-y-auto pb-6 ${detailVisibleOnPhone ? "flex" : "hidden md:flex"}`}
+              className={`min-w-0 flex-1 flex-col gap-3 overflow-y-auto pb-6 ${detailVisibleOnPhone ? "flex" : "hidden @wide:flex"}`}
             >
               <button
                 type="button"
                 onClick={() => setPicked(null)}
-                className="-ml-2 flex h-11 w-fit items-center gap-1 rounded-lg px-2 text-sm text-text-muted hover:text-white md:hidden"
+                className="-ml-2 flex h-11 w-fit items-center gap-1 rounded-lg px-2 text-sm text-text-muted hover:text-white @wide:hidden"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m15 18-6-6 6-6" />

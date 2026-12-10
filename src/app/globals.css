@@ -24,7 +24,13 @@
    the MatePad Mini is ~753 CSS px wide in portrait. */
 @theme {
   --breakpoint-tab: 700px;
+  /* Full 220px rail from here; between tab and rail the rail is a 72px icon strip (portrait tablets). */
+  --breakpoint-rail: 1000px;
+  /* Container-query breakpoint on <main>: two-column page layouts need this much real content width. */
+  --container-wide: 45rem;
 }
+
+@custom-variant exp (&:where([data-exp="true"] *, [data-exp="true"]));
 
 @theme inline {
   --color-bg: var(--chrome-bg);

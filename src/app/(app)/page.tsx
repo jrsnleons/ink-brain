@@ -80,7 +80,7 @@ function useRecentNotes(): Note[] | null {
 const sectionTitle = "m-0 font-serif text-[19px] font-semibold";
 
 const WEEK_MS = 7 * 86_400_000;
-const SPAN: Record<number, string> = { 2: "md:col-span-2", 3: "md:col-span-3", 4: "md:col-span-4", 6: "md:col-span-6" };
+const SPAN: Record<number, string> = { 2: "@wide:col-span-2", 3: "@wide:col-span-3", 4: "@wide:col-span-4", 6: "@wide:col-span-6" };
 
 type Resume = { note: Note; excerpt: string; pages: number };
 type Extras = {
@@ -159,20 +159,20 @@ export default function Home() {
           <PageTitle>{greeting}</PageTitle>
         </div>
         <HomeSearchBox
-          className="hidden h-11 w-80 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted md:flex"
+          className="hidden h-11 w-80 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted @wide:flex"
           placeholder="Search handwriting, verses, videos…"
         />
         <Link
           href="/settings/"
           aria-label="Settings"
-          className="flex size-11 items-center justify-center rounded-full border border-border-soft text-[#BDBDBD] md:hidden"
+          className="flex size-11 items-center justify-center rounded-full border border-border-soft text-[#BDBDBD] @wide:hidden"
         >
           <SettingsIcon />
         </Link>
       </header>
 
       <HomeSearchBox
-        className="flex h-11 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted md:hidden"
+        className="flex h-11 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted @wide:hidden"
         placeholder="Search your notes…"
       />
 
@@ -199,12 +199,12 @@ export default function Home() {
       </section>
       )}
 
-      <div className="grid gap-[18px] md:grid-cols-6">
+      <div className="grid gap-[18px] @wide:grid-cols-6">
         {resume && (
           <Link
             href={`/note/?id=${encodeURIComponent(resume.note.id)}`}
             data-testid="continue-journal"
-            className={`m-rise-in order-1 flex min-h-[200px] flex-col gap-2 rounded-[18px] p-[18px] md:px-6 ${SPAN[4]}`}
+            className={`m-rise-in order-1 flex min-h-[200px] flex-col gap-2 rounded-[18px] p-[18px] @wide:px-6 ${SPAN[4]}`}
             style={{
               backgroundColor: PAPERS[resume.note.paper].page,
               backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 39px, ${PAPERS[resume.note.paper].rule} 39px 40px)`,
@@ -214,7 +214,7 @@ export default function Home() {
             <span className="text-xs font-semibold uppercase tracking-[0.08em]" style={{ color: PAPERS[resume.note.paper].accent }}>
               Continue your journal · page {resume.pages}
             </span>
-            <span className="font-serif text-[19px] leading-[40px] md:text-[21px]">
+            <span className="font-serif text-[19px] leading-[40px] @wide:text-[21px]">
               {resume.excerpt ? `…${resume.excerpt.length > 140 ? resume.excerpt.slice(-140) : resume.excerpt}` : "Pick up where you left off."}
             </span>
             <span className="mt-auto flex flex-wrap items-center gap-2 text-[13px]" style={{ opacity: 0.75 }}>
@@ -225,7 +225,7 @@ export default function Home() {
         <section
           aria-labelledby="prayers-title"
           style={{ animationDelay: "40ms" }}
-          className={`m-rise-in order-3 flex flex-col gap-3 rounded-[18px] border border-border-soft bg-surface p-[18px] md:order-2 ${SPAN[2]}`}
+          className={`m-rise-in order-2 flex flex-col gap-3 rounded-[18px] border border-border-soft bg-surface p-[18px] ${SPAN[2]}`}
           data-testid="home-prayers"
         >
           <div className="flex items-center justify-between">
@@ -262,7 +262,7 @@ export default function Home() {
             </ul>
           )}
         </section>
-        <div className={`order-2 md:order-3 ${SPAN[vSpan]}`}>
+        <div className={`order-3 ${SPAN[vSpan]}`}>
           {translation ? (
             <VerseOfTheDay translation={translation} onJournal={() => void journalAboutVerse()} />
           ) : (

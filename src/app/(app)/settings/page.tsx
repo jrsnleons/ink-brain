@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { ConnectionSection } from "@/components/settings/ConnectionSection";
+import { AppearanceSection } from "@/components/settings/AppearanceSection";
 import { PenToolsSection } from "@/components/settings/PenToolsSection";
 import { signOut, useAuth } from "@/lib/auth";
 import { TRANSLATIONS } from "@/lib/bible/types";
@@ -212,7 +213,7 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-[18px]">
       <PageTitle>Settings</PageTitle>
-      <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="grid items-start gap-4 @wide:grid-cols-2">
       <section
         aria-labelledby="account-title"
         className="flex flex-col gap-1 rounded-2xl border border-border-soft bg-surface px-[18px] py-4"
@@ -238,6 +239,7 @@ export default function SettingsPage() {
       </section>
       <AiSection signedIn={status === "signed-in"} />
       <BibleSection />
+      <AppearanceSection />
       <PenToolsSection />
       <ConnectionSection />
       </div>
