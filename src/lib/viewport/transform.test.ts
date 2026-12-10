@@ -7,9 +7,7 @@ import {
   pageToScreen,
   panByScreen,
   parseViewport,
-  rotateAt,
   screenToPage,
-  snapRotation,
   solveGesture,
   viewBounds,
   zoomAt,
@@ -17,17 +15,17 @@ import {
 import type { Viewport } from "@/lib/ink/types";
 
 const size = { w: 1280, h: 800 };
-const opts = { minScale: 0.1, maxScale: 6, allowRotate: true };
+const opts = { minScale: 0.1, maxScale: 6 };
 
 describe("screen <-> page", () => {
   const cases: Viewport[] = [
     { x: 500, y: 700, scale: 1, rotation: 0 },
-    { x: -300, y: 40, scale: 0.37, rotation: 30 },
-    { x: 1234, y: -999, scale: 3.3, rotation: -75 },
-    { x: 0, y: 0, scale: 1.5, rotation: 180 },
-    { x: 10, y: 20, scale: 4, rotation: 271 },
+    { x: -300, y: 40, scale: 0.37, rotation: 0 },
+    { x: 1234, y: -999, scale: 3.3, rotation: 0 },
+    { x: 0, y: 0, scale: 1.5, rotation: 0 },
+    { x: 10, y: 20, scale: 4, rotation: 0 },
   ];
-  it("round-trips at various scales and rotations", () => {
+  it("round-trips at various scales", () => {
     for (const v of cases) {
       for (const [sx, sy] of [[0, 0], [640, 400], [1279, 3], [200, 777]]) {
         const [px, py] = screenToPage(v, size, sx, sy);
@@ -44,11 +42,11 @@ describe("screen <-> page", () => {
       expect(sy).toBeCloseTo(400);
     }
   });
-  it("rotates clockwise on screen", () => {
+  it("ignores any rotation value on the viewport", () => {
     const v: Viewport = { x: 0, y: 0, scale: 1, rotation: 90 };
     const [sx, sy] = pageToScreen(v, size, 100, 0);
-    expect(sx).toBeCloseTo(640);
-    expect(sy).toBeCloseTo(500);
+    expect(sx).toBeCloseTo(740);
+    expect(sy).toBeCloseTo(400);
   });
   it("matrix agrees with pageToScreen", () => {
     for (const v of cases) {
@@ -69,7 +67,7 @@ describe("solveGesture", () => {
   it("keeps the page points under both fingers", () => {
     const start = { a: [400, 300] as const, b: [700, 500] as const };
     const cur = { a: [450, 280] as const, b: [820, 420] as const };
-    const v1 = solveGesture(v0, size, start, cur, { ...opts, snap: false });
+    const v1 = solveGesture(v0, size, start, cur, opts);
     const pa = screenToPage(v0, size, ...start.a);
     const pb = screenToPage(v0, size, ...start.b);
     const sa = pageToScreen(v1, size, pa[0], pa[1]);
@@ -77,9 +75,8 @@ describe("solveGesture", () => {
     // A similarity transform keeps the start midpoint under the current midpoint.
     expect((sa[0] + sb[0]) / 2).toBeCloseTo((cur.a[0] + cur.b[0]) / 2, 4);
     expect((sa[1] + sb[1]) / 2).toBeCloseTo((cur.a[1] + cur.b[1]) / 2, 4);
-    // And the finger distance matches (scale) and the direction matches (rotation).
+    // And the finger distance matches (scale).
     expect(Math.hypot(sb[0] - sa[0], sb[1] - sa[1])).toBeCloseTo(Math.hypot(cur.b[0] - cur.a[0], cur.b[1] - cur.a[1]), 4);
-    expect(Math.atan2(sb[1] - sa[1], sb[0] - sa[0])).toBeCloseTo(Math.atan2(cur.b[1] - cur.a[1], cur.b[0] - cur.a[0]), 4);
   });
   it("pure translation pans without zoom or rotation", () => {
     const start = { a: [400, 300] as const, b: [600, 300] as const };
@@ -96,13 +93,15 @@ describe("solveGesture", () => {
     const v1 = solveGesture(v0, size, start, cur, opts);
     expect(v1.scale).toBeCloseTo(2);
   });
-  it("twisting by +30 degrees rotates by 30 (snap off)", () => {
+  it("a pure twist does not rotate or zoom", () => {
     const start = { a: [540, 400] as const, b: [740, 400] as const };
-    const r = (30 * Math.PI) / 180;
-    const cur = { a: start.a, b: [540 + 200 * Math.cos(r), 400 + 200 * Math.sin(r)] as const };
-    const v1 = solveGesture(v0, size, start, cur, { ...opts, snap: false });
-    expect(v1.rotation).toBeCloseTo(30, 4);
-    expect(v1.scale).toBeCloseTo(1, 6);
+    for (const deg of [10, 30, 90, -45, 180]) {
+      const r = (deg * Math.PI) / 180;
+      const cur = { a: start.a, b: [540 + 200 * Math.cos(r), 400 + 200 * Math.sin(r)] as const };
+      const v1 = solveGesture(v0, size, start, cur, opts);
+      expect(v1.rotation).toBe(0);
+      expect(v1.scale).toBeCloseTo(1, 6);
+    }
   });
   it("clamps the scale", () => {
     const start = { a: [600, 400] as const, b: [610, 400] as const };
@@ -110,40 +109,10 @@ describe("solveGesture", () => {
     expect(solveGesture(v0, size, start, cur, { ...opts, maxScale: 4 }).scale).toBe(4);
     expect(solveGesture(v0, size, cur, start, { ...opts, minScale: 0.5 }).scale).toBe(0.5);
   });
-  it("ignores twist when rotation is not allowed", () => {
-    const start = { a: [540, 400] as const, b: [740, 400] as const };
-    const cur = { a: [540, 400] as const, b: [740, 600] as const };
-    expect(solveGesture(v0, size, start, cur, { ...opts, allowRotate: false }).rotation).toBe(0);
-  });
-  it("snaps near the right angles", () => {
-    const start = { a: [540, 400] as const, b: [740, 400] as const };
-    const r = (2 * Math.PI) / 180;
-    const cur = { a: start.a, b: [540 + 200 * Math.cos(r), 400 + 200 * Math.sin(r)] as const };
-    expect(solveGesture(v0, size, start, cur, opts).rotation).toBe(0);
-  });
 });
 
-describe("snapRotation", () => {
-  it("snaps within 4 degrees", () => {
-    expect(snapRotation(3.9)).toBe(0);
-    expect(snapRotation(-3)).toBe(0);
-    expect(snapRotation(87)).toBe(90);
-    expect(snapRotation(94)).toBe(90);
-    expect(snapRotation(176)).toBe(180);
-    expect(snapRotation(-176)).toBe(180);
-    expect(snapRotation(268)).toBe(-90);
-    expect(snapRotation(363)).toBe(0);
-  });
-  it("leaves other angles alone", () => {
-    expect(snapRotation(5)).toBe(5);
-    expect(snapRotation(30)).toBe(30);
-    expect(snapRotation(45)).toBe(45);
-    expect(snapRotation(-50)).toBe(-50);
-  });
-});
-
-describe("pan, zoom, rotate helpers", () => {
-  const v: Viewport = { x: 100, y: 100, scale: 2, rotation: 90 };
+describe("pan and zoom helpers", () => {
+  const v: Viewport = { x: 100, y: 100, scale: 2, rotation: 0 };
   it("panByScreen moves the content with the finger", () => {
     const p = screenToPage(v, size, 300, 300);
     const v2 = panByScreen(v, 40, -25);
@@ -159,12 +128,6 @@ describe("pan, zoom, rotate helpers", () => {
     expect(sx).toBeCloseTo(200);
     expect(sy).toBeCloseTo(500);
     expect(zoomAt(v, size, 10, 0, 0, 0.5, 4).scale).toBe(4);
-  });
-  it("rotateAt rotates around the centre by default", () => {
-    const v2 = rotateAt({ x: 5, y: 6, scale: 1, rotation: 0 }, size, 15);
-    expect(v2.rotation).toBe(15);
-    expect(v2.x).toBeCloseTo(5);
-    expect(v2.y).toBeCloseTo(6);
   });
 });
 
@@ -193,7 +156,7 @@ describe("fit", () => {
 describe("deltaMatrix", () => {
   it("carries rendered content to the new view", () => {
     const a: Viewport = { x: 10, y: 20, scale: 1, rotation: 0 };
-    const b: Viewport = { x: 80, y: -30, scale: 2.2, rotation: 33 };
+    const b: Viewport = { x: 80, y: -30, scale: 2.2, rotation: 0 };
     const [m0, m1, m2, m3, m4, m5] = deltaMatrix(a, b, size);
     const [px, py] = [55, 66];
     const [sx0, sy0] = pageToScreen(a, size, px, py);
@@ -206,8 +169,12 @@ describe("deltaMatrix", () => {
 describe("parseViewport", () => {
   it("accepts good objects only", () => {
     expect(parseViewport({ x: 1, y: 2, scale: 1, rotation: 0 })).toEqual({ x: 1, y: 2, scale: 1, rotation: 0 });
+    expect(parseViewport({ x: 1, y: 2, scale: 1 })).toEqual({ x: 1, y: 2, scale: 1, rotation: 0 });
     expect(parseViewport({ x: 1, y: 2, scale: 0, rotation: 0 })).toBeNull();
     expect(parseViewport({ x: "1" })).toBeNull();
     expect(parseViewport(null)).toBeNull();
+  });
+  it("loads a saved view with a rotation as 0", () => {
+    expect(parseViewport({ x: 5, y: 6, scale: 2, rotation: 47, rotate: true })).toEqual({ x: 5, y: 6, scale: 2, rotation: 0 });
   });
 });

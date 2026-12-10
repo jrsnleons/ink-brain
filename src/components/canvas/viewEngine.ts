@@ -1,14 +1,17 @@
 // The drawing and viewing engine behind ViewportCanvas.
 //
 // Everything is drawn straight into viewport-sized canvases with the page-to-screen transform, so ink stays
-// crisp at any zoom and angle. Strokes are kept in page units (per page); the viewport only changes how they
+// crisp at any zoom. Strokes are kept in page units (per page); the viewport only changes how they
 // are shown. Pointer positions are mapped back with the inverse transform, so the pen lands under the nib.
 import type { PaperId, PatternId } from "@/lib/paper";
 import { PAPERS, effectivePattern } from "@/lib/paper";
 import { drawBackground } from "@/lib/ink/pattern";
 import { boundsIntersect, drawStrokeCached, strokeBounds, strokesBounds, type Bounds } from "@/lib/ink/cache";
 import { INK_TOKEN, drawStroke } from "@/lib/ink/render";
-import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
+import { hitStrokesAlong, eraseAreaAlong } from "@/lib/ink/erase";
+import { cloneStrokes, deleteStrokes, recolorStrokes, selectStrokesInLasso, selectionBounds, translateStrokes } from "@/lib/ink/lasso";
+import { getToolSettings, getPenActivity, setPenActivity, toolStyle } from "@/lib/tools/settings";
+import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
 import { simplifyPoints } from "@/lib/ink/simplify";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke, type Viewport } from "@/lib/ink/types";
 import { drawInfiniteBackground } from "@/lib/viewport/background";
@@ -19,11 +22,9 @@ import {
   clamp,
   fitRect,
   fitWidth,
-  normalizeDeg,
   pageMatrix,
   pageToScreen,
   panByScreen,
-  rotateAt,
   sameViewport,
   screenToPage,
   solveGesture,
@@ -34,7 +35,7 @@ import {
   type Size,
 } from "@/lib/viewport/transform";
 
-export type CanvasTool = "pen" | "highlighter" | "eraser";
+export type CanvasTool = "pen" | "highlighter" | "eraser" | "lasso";
 export type ViewMode = "pages" | "freeform";
 
 export { PAGE_GAP } from "@/lib/viewport/layout";
@@ -45,8 +46,7 @@ const HIGHLIGHT_DEFAULT = "#FACC15";
 
 export interface ViewApi {
   zoomBy(factor: number): void;
-  rotateBy(deg: number): void;
-  /** Pages: fit width at the current page, no rotation. Freeform: no rotation, show everything. */
+  /** Pages: fit width at the current page. Freeform: show everything. */
   reset(): void;
   /** Show everything that is written (freeform). */
   fitAll(): void;
@@ -56,6 +56,23 @@ export interface ViewApi {
   goToPage(i: number): void;
   setViewport(v: Viewport, animate?: boolean): void;
   getViewport(): Viewport | null;
+  /** Lasso selection actions (no-ops without a selection). */
+  deleteSelection(): void;
+  recolorSelection(color: string): void;
+  copySelection(): void;
+  /** Paste the copied strokes (offset a little) and select them. Returns false when nothing was copied. */
+  paste(): boolean;
+  clearSelection(): void;
+  hasClipboard(): boolean;
+}
+
+/** What the lasso action bar needs: where the selection is on screen (px, relative to the surface). */
+export interface SelectionInfo {
+  count: number;
+  rect: { x: number; y: number; w: number; h: number };
+  size: Size;
+  /** True while it is being dragged. */
+  moving: boolean;
 }
 
 export interface HudInfo {
@@ -81,7 +98,6 @@ export interface EngineConfig {
   size?: number;
   penOnly: boolean;
   locked: boolean;
-  allowRotate: boolean;
   /** Relative scale limits (pages: 0.5-4 of fit width; freeform: 0.1-6 px per unit). */
   minScale?: number;
   maxScale?: number;
@@ -91,6 +107,7 @@ export interface EngineConfig {
   onViewportChange?(v: Viewport): void;
   onActivePage?(i: number): void;
   onHud?(info: HudInfo): void;
+  onSelection?(info: SelectionInfo | null): void;
 }
 
 type Mode = "pen" | "highlighter" | "eraser";
@@ -107,7 +124,26 @@ interface Draw {
   lastX: number;
   lastY: number;
   meta: Partial<Pick<Stroke, "video_time_s">>;
+  /** Colour and width this stroke is drawn with (fixed when it starts). */
+  color: string;
+  size: number;
+  /** Eraser: circle radius in page units and whether it cuts strokes (area) or removes them whole. */
+  radius: number;
+  area: boolean;
+  /** Lasso: drawing the loop, or dragging the selection. */
+  lasso?: "loop" | "move";
+  startX: number;
+  startY: number;
 }
+
+interface Selection {
+  page: number;
+  ids: Set<string>;
+  dx: number;
+  dy: number;
+}
+
+let clipboard: Stroke[] | null = null;
 
 type Gesture =
   | { kind: "pan"; id: number; vx: number; vy: number; lastT: number }
@@ -147,6 +183,8 @@ export class ViewEngine {
   private anim = 0;
   private momentum = 0;
   private draw: Draw | null = null;
+  private selection: Selection | null = null;
+  private hover: { page: number; x: number; y: number } | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private gesture: Gesture | null = null;
   private activePage = 0;
@@ -162,7 +200,12 @@ export class ViewEngine {
     this.data = cfg.pages;
     this.api = {
       zoomBy: (f) => this.zoomBy(f),
-      rotateBy: (d) => this.rotateBy(d),
+      deleteSelection: () => this.deleteSelection(),
+      recolorSelection: (c) => this.recolorSelection(c),
+      copySelection: () => this.copySelection(),
+      paste: () => this.paste(),
+      clearSelection: () => this.clearSelection(),
+      hasClipboard: () => !!clipboard?.length,
       reset: () => this.reset(),
       fitAll: () => this.fitAll(),
       centerOn: (x, y) => this.centerOn(x, y),
@@ -177,6 +220,7 @@ export class ViewEngine {
     s.addEventListener("pointermove", this.onMove);
     s.addEventListener("pointerup", this.onUp);
     s.addEventListener("pointercancel", this.onUp);
+    s.addEventListener("pointerleave", this.onLeave);
     s.addEventListener("wheel", this.onWheel, { passive: false });
     s.addEventListener("contextmenu", this.onContext);
     document.addEventListener("keydown", this.onKey);
@@ -189,6 +233,7 @@ export class ViewEngine {
     s.removeEventListener("pointermove", this.onMove);
     s.removeEventListener("pointerup", this.onUp);
     s.removeEventListener("pointercancel", this.onUp);
+    s.removeEventListener("pointerleave", this.onLeave);
     s.removeEventListener("wheel", this.onWheel);
     s.removeEventListener("contextmenu", this.onContext);
     document.removeEventListener("keydown", this.onKey);
@@ -219,8 +264,10 @@ export class ViewEngine {
       if (cfg.mode !== prev.mode) this.relayout();
     }
     if (cfg.maxPageWidth !== prev.maxPageWidth) this.relayout();
-    if (!cfg.allowRotate && prev.allowRotate && this.v && this.v.rotation !== 0) {
-      this.setViewport({ ...this.v, rotation: 0 }, true);
+    if (cfg.tool !== "lasso" && this.selection) this.clearSelection();
+    if (cfg.tool !== "eraser" && this.hover) {
+      this.hover = null;
+      this.dirtyLive = true;
     }
     this.schedule();
   }
@@ -390,7 +437,6 @@ export class ViewEngine {
     const from = this.v;
     const t0 = performance.now();
     const dur = 180;
-    const dRot = normalizeDeg(to.rotation - from.rotation);
     const step = (now: number) => {
       const t = clamp((now - t0) / dur, 0, 1);
       const e = 1 - Math.pow(1 - t, 3);
@@ -400,7 +446,7 @@ export class ViewEngine {
           x: from.x + (to.x - from.x) * e,
           y: from.y + (to.y - from.y) * e,
           scale: k,
-          rotation: t >= 1 ? to.rotation : from.rotation + dRot * e,
+          rotation: 0,
         },
         true,
       );
@@ -414,11 +460,6 @@ export class ViewEngine {
     const { min, max } = this.limits();
     const a = zoomAt(this.abs(this.v), this.size, f, this.size.w / 2, this.size.h / 2, min * this.k0, max * this.k0);
     this.setViewport(this.rel(a), true);
-  }
-
-  private rotateBy(deg: number): void {
-    if (!this.size || !this.v) return;
-    this.setViewport(this.rel(rotateAt(this.abs(this.v), this.size, deg)), true);
   }
 
   private reset(): void {
@@ -442,7 +483,7 @@ export class ViewEngine {
       return;
     }
     const { min } = this.limits();
-    const f = fitRect(this.size, b, min, 1.5, 64, 0);
+    const f = fitRect(this.size, b, min, 1.5, 64);
     this.setViewport({ ...f, rotation: 0 }, true);
   }
 
@@ -533,27 +574,187 @@ export class ViewEngine {
 
   private beginStroke(e: PointerEvent, lx: number, ly: number): void {
     const [wx, wy] = this.toWorld(lx, ly);
-    const hit = this.pageAt(wx, wy);
-    if (!hit) return;
+    const found = this.pageAt(wx, wy);
     const cfg = this.cfg;
-    const penEraser = e.button === 5 || (e.buttons & 32) !== 0;
-    const mode: Mode = penEraser ? "eraser" : cfg.tool;
+    const ts = getToolSettings();
+    const { mode, byButton } = resolveMode({ pointerType: e.pointerType, button: e.button, buttons: e.buttons }, cfg.tool, ts);
+    const lasso = cfg.tool === "lasso" && !byButton;
+
+    if (lasso) {
+      this.beginLasso(e, wx, wy, found);
+      return;
+    }
+    if (this.selection) this.clearSelection();
+    if (!found) return;
+    // The selected tool supplies colour and width; a stylus button that picks another tool uses that tool's own settings.
+    const own = byButton && mode !== cfg.tool ? toolStyle(mode, ts) : null;
+    const color = own ? own.color : (cfg.color ?? this.defaultColor(mode));
+    const size = own ? own.width : (cfg.size ?? this.defaultSize(mode));
     this.draw = {
       pointerId: e.pointerId,
       pointerType: e.pointerType,
       mode,
       t0: e.timeStamp,
-      page: hit.page,
-      points: mode === "eraser" ? [] : [{ x: hit.x, y: hit.y, pressure: this.pressure(e), t: 0 }],
-      working: this.data[hit.page] ?? [],
+      page: found.page,
+      points: mode === "eraser" ? [] : [{ x: found.x, y: found.y, pressure: this.pressure(e), t: 0 }],
+      working: this.data[found.page] ?? [],
       changed: false,
-      lastX: hit.x,
-      lastY: hit.y,
+      lastX: found.x,
+      lastY: found.y,
       meta: mode === "eraser" ? {} : (cfg.strokeMeta?.() ?? {}),
+      color,
+      size,
+      radius: eraserRadius(ts),
+      area: ts.eraserMode === "area",
+      startX: found.x,
+      startY: found.y,
     };
-    if (mode === "eraser") this.eraseTo(this.draw, hit.x, hit.y);
+    this.hover = null;
+    if (mode === "eraser") this.eraseTo(this.draw, found.x, found.y);
     this.dirtyLive = true;
     this.schedule();
+    setPenActivity({ drawing: true, strokes: getPenActivity().strokes + 1 });
+  }
+
+  // ---- lasso ---------------------------------------------------------------
+  private beginLasso(e: PointerEvent, wx: number, wy: number, found: { page: number; x: number; y: number } | null): void {
+    const sel = this.selection;
+    if (sel && found && found.page === sel.page) {
+      const b = selectionBounds(this.data[sel.page] ?? [], sel.ids);
+      const pad = 14 / (this.v!.scale * this.k0);
+      if (b && found.x >= b.x - pad && found.x <= b.x + b.w + pad && found.y >= b.y - pad && found.y <= b.y + b.h + pad) {
+        this.draw = this.lassoDraw(e, found.page, found.x, found.y, "move");
+        this.dirtyLive = true;
+        this.schedule();
+        this.emitSelection();
+        return;
+      }
+    }
+    this.clearSelection();
+    const at = found ?? this.pageAt(wx, wy);
+    if (!at) return;
+    this.draw = this.lassoDraw(e, at.page, at.x, at.y, "loop");
+    this.draw.points = [{ x: at.x, y: at.y, pressure: 0.5, t: 0 }];
+    this.dirtyLive = true;
+    this.schedule();
+  }
+
+  private lassoDraw(e: PointerEvent, page: number, x: number, y: number, kind: "loop" | "move"): Draw {
+    return {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      mode: "pen",
+      t0: e.timeStamp,
+      page,
+      points: [],
+      working: this.data[page] ?? [],
+      changed: false,
+      lastX: x,
+      lastY: y,
+      meta: {},
+      color: "",
+      size: 0,
+      radius: 0,
+      area: false,
+      lasso: kind,
+      startX: x,
+      startY: y,
+    };
+  }
+
+  private finishLasso(a: Draw): void {
+    if (a.lasso === "loop") {
+      const poly = a.points.map((p): [number, number] => [p.x, p.y]);
+      const ids = selectStrokesInLasso(this.data[a.page] ?? [], poly);
+      this.selection = ids.length ? { page: a.page, ids: new Set(ids), dx: 0, dy: 0 } : null;
+      this.emitSelection();
+      return;
+    }
+    const sel = this.selection;
+    if (!sel) return;
+    const dx = a.lastX - a.startX;
+    const dy = a.lastY - a.startY;
+    this.override = null;
+    if (Math.hypot(dx, dy) > 0.5) {
+      const next = translateStrokes(this.data[sel.page] ?? [], sel.ids, dx, dy);
+      this.data = this.data.map((s, i) => (i === sel.page ? next : s));
+      this.cfg.onChange(sel.page, next);
+    }
+    sel.dx = 0;
+    sel.dy = 0;
+    this.dirtyView = true;
+    this.emitSelection();
+  }
+
+  private editSelection(fn: (strokes: Stroke[], sel: Selection) => Stroke[]): void {
+    const sel = this.selection;
+    if (!sel) return;
+    const next = fn(this.data[sel.page] ?? [], sel);
+    this.data = this.data.map((s, i) => (i === sel.page ? next : s));
+    this.cfg.onChange(sel.page, next);
+    this.dirtyView = true;
+    this.schedule();
+  }
+
+  private deleteSelection(): void {
+    this.editSelection((strokes, sel) => deleteStrokes(strokes, sel.ids));
+    this.clearSelection();
+  }
+
+  private recolorSelection(color: string): void {
+    this.editSelection((strokes, sel) => recolorStrokes(strokes, sel.ids, color));
+    this.emitSelection();
+  }
+
+  private copySelection(): void {
+    const sel = this.selection;
+    if (!sel) return;
+    clipboard = (this.data[sel.page] ?? []).filter((s) => sel.ids.has(s.id));
+  }
+
+  private paste(): boolean {
+    if (!clipboard?.length || !this.size || !this.v) return false;
+    const page = this.selection?.page ?? this.currentPage();
+    const offset = 28;
+    const ids = new Set(clipboard.map((s) => s.id));
+    const copies = cloneStrokes(clipboard, ids, offset, offset);
+    clipboard = copies; // pasting again steps further along
+    const fresh = new Set(copies.map((s) => s.id));
+    const next = [...(this.data[page] ?? []), ...copies];
+    this.data = this.data.map((s, i) => (i === page ? next : s));
+    this.cfg.onChange(page, next);
+    this.selection = { page, ids: fresh, dx: 0, dy: 0 };
+    this.dirtyView = true;
+    this.schedule();
+    this.emitSelection();
+    return true;
+  }
+
+  private clearSelection(): void {
+    if (!this.selection) return;
+    this.selection = null;
+    this.override = null;
+    this.dirtyLive = true;
+    this.dirtyView = true;
+    this.schedule();
+    this.emitSelection();
+  }
+
+  /** Where the selection is on screen, for the action bar. */
+  private selectionInfo(moving = false): SelectionInfo | null {
+    const sel = this.selection;
+    if (!sel || !this.v || !this.size) return null;
+    const b = selectionBounds(this.pageStrokes(sel.page), sel.ids);
+    if (!b) return null;
+    const [x0, y0] = pageToScreen(this.abs(this.v), this.size, b.x, b.y + this.topOf(sel.page));
+    const k = this.v.scale * this.k0;
+    return { count: sel.ids.size, rect: { x: x0, y: y0, w: b.w * k, h: b.h * k }, size: this.size, moving };
+  }
+
+  private emitSelection(): void {
+    if (!this.cfg.onSelection || this.destroyed) return;
+    const moving = !!(this.draw && this.draw.lasso === "move");
+    this.cfg.onSelection(this.draw?.lasso === "loop" ? null : this.selectionInfo(moving));
   }
 
   private cancelDraw(): void {
@@ -563,16 +764,27 @@ export class ViewEngine {
     this.dirtyLive = true;
     this.dirtyView = true;
     this.schedule();
+    setPenActivity({ drawing: false });
   }
 
   private eraseTo(a: Draw, x: number, y: number): void {
-    const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, ERASER_RADIUS);
-    if (ids.length) {
-      const set = new Set(ids);
-      a.working = a.working.filter((s) => !set.has(s.id));
-      a.changed = true;
-      this.override = { page: a.page, strokes: a.working };
-      this.dirtyView = true;
+    if (a.area) {
+      const res = eraseAreaAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (res.changed) {
+        a.working = res.strokes;
+        a.changed = true;
+        this.override = { page: a.page, strokes: a.working };
+        this.dirtyView = true;
+      }
+    } else {
+      const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (ids.length) {
+        const set = new Set(ids);
+        a.working = a.working.filter((s) => !set.has(s.id));
+        a.changed = true;
+        this.override = { page: a.page, strokes: a.working };
+        this.dirtyView = true;
+      }
     }
     a.lastX = x;
     a.lastY = y;
@@ -608,7 +820,6 @@ export class ViewEngine {
           const nv = solveGesture(g.v0, this.size, g.start, { a: [a.x, a.y], b: [b.x, b.y] }, {
             minScale: min * this.k0,
             maxScale: max * this.k0,
-            allowRotate: this.cfg.allowRotate,
           });
           this.applyView(this.clampView(this.rel(nv)), true);
         }
@@ -624,7 +835,11 @@ export class ViewEngine {
       }
     }
     const a = this.draw;
-    if (!a || a.pointerId !== e.pointerId) return;
+    if (!a) {
+      this.trackHover(e);
+      return;
+    }
+    if (a.pointerId !== e.pointerId) return;
     const list = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
     const events: PointerEvent[] = list.length ? list : [e];
     for (const ev of events) {
@@ -632,7 +847,20 @@ export class ViewEngine {
       const [wx, wy] = this.toWorld(lx, ly);
       const x = wx;
       const y = wy - this.topOf(a.page);
-      if (a.mode === "eraser") this.eraseTo(a, x, y);
+      if (a.lasso === "move") {
+        a.lastX = x;
+        a.lastY = y;
+        const sel = this.selection;
+        if (sel) {
+          sel.dx = x - a.startX;
+          sel.dy = y - a.startY;
+          this.override = { page: sel.page, strokes: translateStrokes(this.data[sel.page] ?? [], sel.ids, sel.dx, sel.dy) };
+          this.dirtyView = true;
+          this.emitSelection();
+        }
+      } else if (a.lasso === "loop") {
+        a.points.push({ x, y, pressure: 0.5, t: 0 });
+      } else if (a.mode === "eraser") this.eraseTo(a, x, y);
       else a.points.push({ x, y, pressure: this.pressure(ev), t: Math.max(0, Math.round(ev.timeStamp - a.t0)) });
     }
     this.dirtyLive = true;
@@ -658,7 +886,10 @@ export class ViewEngine {
     if (!a || a.pointerId !== e.pointerId) return;
     this.draw = null;
     const cfg = this.cfg;
-    if (a.mode === "eraser") {
+    setPenActivity({ drawing: false });
+    if (a.lasso) {
+      this.finishLasso(a);
+    } else if (a.mode === "eraser") {
       this.override = null;
       if (a.changed) {
         this.data = this.data.map((s, i) => (i === a.page ? a.working : s));
@@ -668,8 +899,8 @@ export class ViewEngine {
       const stroke: Stroke = {
         id: crypto.randomUUID(),
         tool: a.mode,
-        color: this.strokeColor(a.mode),
-        size: this.strokeSize(a.mode),
+        color: a.color,
+        size: a.size,
         points: simplifyPoints(a.points, 0.5),
         ...a.meta,
       };
@@ -685,6 +916,30 @@ export class ViewEngine {
     } catch {
       /* ignore */
     }
+  };
+
+  /** Ring cursor for the eraser while the pen or mouse hovers. */
+  private trackHover(e: PointerEvent): void {
+    if (this.cfg.tool !== "eraser" || e.pointerType === "touch" || !this.v || !this.size) {
+      if (this.hover) {
+        this.hover = null;
+        this.dirtyLive = true;
+        this.schedule();
+      }
+      return;
+    }
+    const [lx, ly] = this.local(e);
+    const [wx, wy] = this.toWorld(lx, ly);
+    this.hover = this.pageAt(wx, wy);
+    this.dirtyLive = true;
+    this.schedule();
+  }
+
+  private onLeave = (): void => {
+    if (!this.hover) return;
+    this.hover = null;
+    this.dirtyLive = true;
+    this.schedule();
   };
 
   private onContext = (e: Event): void => e.preventDefault();
@@ -745,25 +1000,17 @@ export class ViewEngine {
       case "0":
         this.reset();
         break;
-      case "[":
-        if (this.cfg.allowRotate) this.rotateBy(-15);
-        break;
-      case "]":
-        if (this.cfg.allowRotate) this.rotateBy(15);
-        break;
       default:
         return;
     }
     e.preventDefault();
   };
 
-  private strokeColor(mode: Mode): string {
-    if (this.cfg.color) return this.cfg.color;
+  private defaultColor(mode: Mode): string {
     return mode === "highlighter" ? HIGHLIGHT_DEFAULT : INK_TOKEN;
   }
 
-  private strokeSize(mode: Mode): number {
-    if (this.cfg.size) return this.cfg.size;
+  private defaultSize(mode: Mode): number {
     return mode === "highlighter" ? 18 : 5;
   }
 
@@ -794,6 +1041,7 @@ export class ViewEngine {
       bounds: this.cfg.mode === "freeform" ? this.freeformBounds() : null,
       api: this.api,
     });
+    if (this.selection) this.emitSelection();
     const p = this.currentPage();
     if (p !== this.activePage) {
       this.activePage = p;
@@ -832,7 +1080,8 @@ export class ViewEngine {
     const m = pageMatrix(this.abs(this.v!), this.size!);
     this.els.world.style.transform = `matrix(${m.map((n) => n.toFixed(5)).join(",")})`;
     const v = this.v!;
-    this.els.surface.dataset.view = [v.x, v.y, v.scale, v.rotation].map((n) => Math.round(n * 1000) / 1000).join(",");
+    this.els.surface.dataset.view = [v.x, v.y, v.scale, 0].map((n) => Math.round(n * 1000) / 1000).join(",");
+    this.els.surface.dataset.unit = String(Math.round(v.scale * this.k0 * 1000) / 1000);
   }
 
   /** Context with page `i`'s units mapped to device pixels. */
@@ -941,34 +1190,91 @@ export class ViewEngine {
     base.setTransform(1, 0, 0, 1, 0, 0);
     base.clearRect(0, 0, c.width, c.height);
     const a = this.draw;
-    if (!a) return;
+    const paper = this.cfg.paper;
+    const accent = PAPERS[paper].accent;
+    const px = 1 / (this.v!.scale * this.k0); // one screen px in page units
+
+    if (!a) {
+      const sel = this.selection;
+      if (sel) this.paintSelection(sel, accent, px);
+      else if (this.hover && this.cfg.tool === "eraser") {
+        this.paintRing(this.hover.page, this.hover.x, this.hover.y, eraserRadius(getToolSettings()), accent, px, false);
+      }
+      return;
+    }
+    if (a.lasso === "move") {
+      if (this.selection) this.paintSelection(this.selection, accent, px);
+      return;
+    }
+    if (a.mode === "eraser" && !a.lasso) {
+      this.paintRing(a.page, a.lastX, a.lastY, a.radius, accent, px, true);
+      return;
+    }
     const ctx = this.pageCtx(c, a.page);
     if (!ctx) return;
-    const paper = this.cfg.paper;
     ctx.save();
     if (this.cfg.mode === "pages") {
       ctx.beginPath();
       ctx.rect(0, 0, PAGE_WIDTH, this.heightOf(a.page));
       ctx.clip();
     }
-    if (a.mode === "eraser") {
-      const accent = PAPERS[paper].accent;
-      ctx.lineWidth = 1.5 / (this.v!.scale * this.k0);
+    if (a.lasso === "loop") {
+      ctx.lineWidth = 1.5 * px;
       ctx.strokeStyle = accent;
       ctx.fillStyle = accent;
+      ctx.setLineDash([6 * px, 5 * px]);
+      ctx.beginPath();
+      a.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.globalAlpha = 0.08;
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      drawStroke(ctx, { id: "live", tool: a.mode as "pen" | "highlighter", color: a.color, size: a.size, points: a.points }, { paper });
+    }
+    ctx.restore();
+  }
+
+  private paintRing(page: number, x: number, y: number, r: number, accent: string, px: number, filled: boolean): void {
+    const ctx = this.pageCtx(this.els.live, page);
+    if (!ctx) return;
+    ctx.save();
+    if (this.cfg.mode === "pages") {
+      ctx.beginPath();
+      ctx.rect(0, 0, PAGE_WIDTH, this.heightOf(page));
+      ctx.clip();
+    }
+    ctx.lineWidth = 1.5 * px;
+    ctx.strokeStyle = accent;
+    ctx.fillStyle = accent;
+    if (filled) {
       ctx.globalAlpha = 0.15;
       ctx.beginPath();
-      ctx.arc(a.lastX, a.lastY, ERASER_RADIUS, 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 0.8;
-      ctx.stroke();
-    } else {
-      drawStroke(
-        ctx,
-        { id: "live", tool: a.mode, color: this.strokeColor(a.mode), size: this.strokeSize(a.mode), points: a.points },
-        { paper },
-      );
     }
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private paintSelection(sel: Selection, accent: string, px: number): void {
+    const ctx = this.pageCtx(this.els.live, sel.page);
+    if (!ctx) return;
+    const b = selectionBounds(this.pageStrokes(sel.page), sel.ids);
+    if (!b) return;
+    ctx.save();
+    ctx.strokeStyle = accent;
+    ctx.fillStyle = accent;
+    ctx.lineWidth = 1.5 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    const pad = 6 * px;
+    ctx.globalAlpha = 0.07;
+    ctx.fillRect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad);
+    ctx.globalAlpha = 0.9;
+    ctx.strokeRect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad);
     ctx.restore();
   }
 

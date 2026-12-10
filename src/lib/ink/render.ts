@@ -27,7 +27,7 @@ export const HIGHLIGHTER_ALPHA = 0.35;
 /** Highlighter on black paper: stronger, lightened, screen-blended so it still reads as a marker. */
 export const HIGHLIGHTER_ALPHA_DARK = 0.7;
 export const HIGHLIGHTER_DARK_LIGHTEN = 0.3;
-/** Pen base sizes (page units) for the three toolbar steps. */
+/** Pen base sizes (page units) of the old five-step toolbar. Kept for callers that still pass a size step; the slider supersedes them. */
 export const PEN_SIZES = [1, 1.6, 2.4, 3.6, 5.5] as const;
 /** Index of the default pen size (1.6). */
 export const DEFAULT_PEN_STEP = 1;
@@ -53,9 +53,10 @@ export function getOutline(stroke: Stroke): number[][] {
     });
   }
   // Fine pens thin less so light pressure does not make the line vanish (about 0.5 units at the lightest).
+  // Below 1 unit (only the slider reaches there) thinning drops further, so 0.6 still leaves ~0.5 at light pressure.
   return getStroke(pts, {
-    size: Math.max(stroke.size, 1),
-    thinning: stroke.size < 3 ? 0.5 : 0.6,
+    size: Math.max(stroke.size, 0.6),
+    thinning: stroke.size < 1 ? 0.25 : stroke.size < 3 ? 0.5 : 0.6,
     smoothing: 0.5,
     streamline: 0.4,
     simulatePressure: !hasRealPressure(stroke.points),

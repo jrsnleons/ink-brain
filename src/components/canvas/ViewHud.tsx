@@ -34,17 +34,14 @@ export interface ViewHudProps {
   paper: PaperId;
   locked: boolean;
   onLocked(v: boolean): void;
-  /** Freeform only: rotation is optional there. */
-  allowRotate: boolean;
-  onAllowRotate?(v: boolean): void;
   /** Pages mode: add a page at the end. */
   onAddPage?(): void;
   /** Freeform: strokes drawn on the minimap. */
   strokes?: Stroke[];
 }
 
-/** The floating position controls: zoom, rotate, reset, lock; plus the minimap on a freeform canvas. */
-export function ViewHud({ info, mode, paper, locked, onLocked, allowRotate, onAllowRotate, onAddPage, strokes }: ViewHudProps) {
+/** The floating position controls: zoom, fit width, lock; plus the minimap on a freeform canvas. */
+export function ViewHud({ info, mode, paper, locked, onLocked, onAddPage, strokes }: ViewHudProps) {
   const { api, viewport } = info;
   const phone = info.size.w < 640;
   const [openPref, setOpen] = useState<boolean | null>(null);
@@ -53,7 +50,6 @@ export function ViewHud({ info, mode, paper, locked, onLocked, allowRotate, onAl
   const mapOpen = mapPref ?? !phone;
   const pct = Math.round(viewport.scale * 100);
   const freeform = mode === "freeform";
-  const rot = Math.round(viewport.rotation);
 
   return (
     <>
@@ -98,46 +94,10 @@ export function ViewHud({ info, mode, paper, locked, onLocked, allowRotate, onAl
                 </Icon>
               </button>
               <span aria-hidden="true" className="my-0.5 h-px w-6 bg-[#262626]" />
-              {freeform && (
-                <button
-                  type="button"
-                  aria-label="Allow rotation"
-                  aria-pressed={allowRotate}
-                  title="Allow rotation"
-                  onClick={() => onAllowRotate?.(!allowRotate)}
-                  className={`${btn} ${allowRotate ? on : ""}`}
-                >
-                  <Icon>
-                    <path d="M21 12a9 9 0 1 1-3-6.7" />
-                    <path d="M21 4v5h-5" />
-                  </Icon>
-                </button>
-              )}
-              {allowRotate && (
-                <>
-                  <button type="button" aria-label="Rotate left 15 degrees" title="Rotate left 15° ([)" onClick={() => api.rotateBy(-15)} className={btn}>
-                    <Icon>
-                      <path d="M3 12a9 9 0 1 0 3-6.7" />
-                      <path d="M3 4v5h5" />
-                    </Icon>
-                  </button>
-                  <button type="button" aria-label="Rotate right 15 degrees" title="Rotate right 15° (])" onClick={() => api.rotateBy(15)} className={btn}>
-                    <Icon>
-                      <path d="M21 12a9 9 0 1 1-3-6.7" />
-                      <path d="M21 4v5h-5" />
-                    </Icon>
-                  </button>
-                  {rot !== 0 && (
-                    <span className="text-[10px] tabular-nums text-[#9A9A9A]" data-testid="rotation-level">
-                      {rot}°
-                    </span>
-                  )}
-                </>
-              )}
               <button
                 type="button"
-                aria-label={freeform ? "Reset position (fit all)" : "Reset position"}
-                title="Reset position (0)"
+                aria-label={freeform ? "Fit all" : "Fit width"}
+                title={freeform ? "Fit all (0)" : "Fit width (0)"}
                 data-testid="reset-position"
                 onClick={() => api.reset()}
                 className={btn}

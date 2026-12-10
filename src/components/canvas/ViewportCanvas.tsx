@@ -9,9 +9,11 @@ import {
   type CanvasTool,
   type EngineConfig,
   type HudInfo,
+  type SelectionInfo,
   type ViewApi,
   type ViewMode,
 } from "./viewEngine";
+import { LassoBar } from "./LassoBar";
 
 export type { HudInfo, ViewApi, ViewMode } from "./viewEngine";
 
@@ -35,7 +37,7 @@ export interface ViewportCanvasProps {
   viewport?: Viewport | null;
   /** Called a moment after the view stops moving (use it to persist). */
   onViewportChange?(v: Viewport): void;
-  /** Twist-to-rotate and the rotate keys. Default: on for pages, off for freeform. */
+  /** Ignored. The canvas no longer rotates; kept so older callers still compile. */
   allowRotate?: boolean;
   /** Ignore finger gestures (pan, pinch, twist). Pen, mouse wheel and keys still work. */
   locked?: boolean;
@@ -53,7 +55,11 @@ export interface ViewportCanvasProps {
   onApi?(api: ViewApi | null): void;
 }
 
-function buildConfig(p: ViewportCanvasProps, hud: (h: HudInfo) => void, latest: { current: ViewportCanvasProps }): EngineConfig {
+function buildConfig(
+  p: ViewportCanvasProps,
+  hud: (h: HudInfo) => void,
+  sel: (s: SelectionInfo | null) => void,
+  latest: { current: ViewportCanvasProps }): EngineConfig {
   return {
     mode: p.mode,
     paper: p.paper,
@@ -65,7 +71,6 @@ function buildConfig(p: ViewportCanvasProps, hud: (h: HudInfo) => void, latest: 
     size: p.size,
     penOnly: p.penOnly,
     locked: !!p.locked,
-    allowRotate: p.allowRotate ?? p.mode === "pages",
     minScale: p.minScale,
     maxScale: p.maxScale,
     maxPageWidth: p.maxPageWidth,
@@ -74,12 +79,13 @@ function buildConfig(p: ViewportCanvasProps, hud: (h: HudInfo) => void, latest: 
     onViewportChange: (v) => latest.current.onViewportChange?.(v),
     onActivePage: (i) => latest.current.onActivePage?.(i),
     onHud: hud,
+    onSelection: sel,
   };
 }
 
 /**
- * Pen canvas with a movable view: pan, pinch-zoom and twist-rotate with two fingers, one-finger pan when
- * Pen only is on, wheel / Ctrl+wheel on a mouse, keys + - 0 [ ]. Strokes are always stored in page units.
+ * Pen canvas with a movable view: pan and pinch-zoom with two fingers, one-finger pan when
+ * Pen only is on, wheel / Ctrl+wheel on a mouse, keys + - 0. No rotation. Strokes are always stored in page units.
  */
 export function ViewportCanvas(props: ViewportCanvasProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -91,10 +97,13 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
   const propsRef = useRef(props);
   const [hud, setHud] = useState<HudInfo | null>(null);
   const onHud = useCallback((h: HudInfo) => setHud(h), []);
+  const [selection, setSelection] = useState<SelectionInfo | null>(null);
+  const [api, setApi] = useState<ViewApi | null>(null);
+  const onSel = useCallback((s: SelectionInfo | null) => setSelection(s), []);
 
   useLayoutEffect(() => {
     propsRef.current = props;
-    engineRef.current?.setConfig(buildConfig(props, onHud, propsRef));
+    engineRef.current?.setConfig(buildConfig(props, onHud, onSel, propsRef));
   });
 
   useEffect(() => {
@@ -104,7 +113,7 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
     const live = liveRef.current;
     const world = worldRef.current;
     if (!surface || !bg || !ink || !live || !world) return;
-    const engine = new ViewEngine({ surface, bg, ink, live, world }, buildConfig(propsRef.current, onHud, propsRef));
+    const engine = new ViewEngine({ surface, bg, ink, live, world }, buildConfig(propsRef.current, onHud, onSel, propsRef));
     engineRef.current = engine;
     engine.setViewportProp(propsRef.current.viewport);
     const measure = () => {
@@ -115,13 +124,14 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
     ro.observe(surface);
     measure();
     propsRef.current.onApi?.(engine.api);
+    setApi(engine.api);
     return () => {
       ro.disconnect();
       engine.destroy();
       engineRef.current = null;
       propsRef.current.onApi?.(null);
     };
-  }, [onHud]);
+  }, [onHud, onSel]);
 
   const { viewport } = props;
   useEffect(() => {
@@ -135,8 +145,8 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
       <div
         ref={surfaceRef}
         role="application"
-        aria-label="Writing area. Plus and minus zoom, brackets rotate, zero resets the view."
-        aria-keyshortcuts="+ - 0 [ ]"
+        aria-label="Writing area. Plus and minus zoom, zero fits the width."
+        aria-keyshortcuts="+ - 0"
         data-testid="ink-live"
         tabIndex={0}
         className="absolute inset-0 select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]"
@@ -180,6 +190,7 @@ export function ViewportCanvas(props: ViewportCanvasProps) {
           ))}
         </div>
       </div>
+      {selection && api && props.tool === "lasso" ? <LassoBar info={selection} api={api} paper={props.paper} /> : null}
       {hud && props.hud ? <div className="pointer-events-none absolute inset-0">{props.hud(hud)}</div> : null}
     </div>
   );
