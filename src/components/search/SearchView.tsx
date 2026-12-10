@@ -99,7 +99,7 @@ export function SearchView() {
   const groups = useMemo(() => groupByNote(shown), [shown]);
 
   return (
-    <div className="flex flex-col gap-4 md:gap-[18px]">
+    <div className="flex flex-col gap-4 @wide:gap-[18px]">
       <div className="flex items-center gap-3">
         <PageTitle>Search</PageTitle>
         <Link
@@ -160,15 +160,15 @@ export function SearchView() {
           { id: "results", label: "Results" },
           { id: "ask", label: "Ask your notes" },
         ]}
-        className="flex gap-1 rounded-full border border-border bg-surface p-1 lg:hidden"
+        className="flex gap-1 rounded-full border border-border bg-surface p-1 @[60rem]:hidden"
         buttonClassName="h-11 flex-1 rounded-full text-sm font-medium"
         activeClassName="text-on-accent"
         inactiveClassName="text-text-muted"
         thumbClassName="rounded-full bg-accent"
       />
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div className={`min-w-0 flex-1 flex-col gap-3 ${tab === "ask" ? "hidden lg:flex" : "flex"}`} data-testid="results">
+      <div className="flex flex-col gap-6 @[60rem]:flex-row @[60rem]:items-start">
+        <div className={`min-w-0 flex-1 flex-col gap-3 ${tab === "ask" ? "hidden @[60rem]:flex" : "flex"}`} data-testid="results">
           {status === "idle" && (
             <p className="m-0 rounded-2xl border border-border-soft bg-surface px-5 py-10 text-center text-sm text-text-muted">
               Type to search your handwriting, text and video notes.
@@ -213,7 +213,7 @@ export function SearchView() {
                 key={g.note_id}
                 data-testid="result-card"
                 style={staggerProps(gi).style}
-                className={`flex flex-col gap-1 rounded-[14px] border border-border bg-surface p-2 md:p-2.5 ${staggerProps(gi).className ?? ""}`}
+                className={`flex flex-col gap-1 rounded-[14px] border border-border bg-surface p-2 @wide:p-2.5 ${staggerProps(gi).className ?? ""}`}
               >
                 <Link href={noteHref(g.note_id)} className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 hover:bg-surface-2">
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: TYPE_COLOR[g.note_type] }} />
@@ -245,7 +245,7 @@ export function SearchView() {
           })}
         </div>
 
-        <aside className={`w-full shrink-0 lg:block lg:w-80 ${tab === "results" ? "hidden" : "block"}`}>
+        <aside className={`w-full shrink-0 @[60rem]:block @[60rem]:w-80 ${tab === "results" ? "hidden" : "block"}`}>
           <AskPanel />
         </aside>
       </div>

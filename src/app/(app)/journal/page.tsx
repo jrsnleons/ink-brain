@@ -90,10 +90,10 @@ export default function JournalPage() {
           onClick={create}
           disabled={busy}
           aria-label="New journal entry"
-          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-on-accent disabled:opacity-60 md:h-11 md:w-auto md:rounded-xl md:px-4 md:text-sm md:font-semibold"
+          className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full bg-accent text-on-accent disabled:opacity-60 @wide:h-11 @wide:w-auto @wide:rounded-xl @wide:px-4 @wide:text-sm @wide:font-semibold"
         >
           <PlusIcon size={18} />
-          <span className="hidden md:inline">{busy ? "Creating…" : "New journal entry"}</span>
+          <span className="hidden @wide:inline">{busy ? "Creating…" : "New journal entry"}</span>
         </button>
       </header>
 
@@ -132,7 +132,7 @@ export default function JournalPage() {
               <li key={note.id}>
                 <Link
                   href={`/note/?id=${encodeURIComponent(note.id)}`}
-                  className="flex min-h-[72px] items-stretch gap-3.5 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3 hover:bg-[#0D0D0D] md:gap-4 md:px-4"
+                  className="flex min-h-[72px] items-stretch gap-3.5 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3 hover:bg-[#0D0D0D] @wide:gap-4 @wide:px-4"
                 >
                   <span
                     aria-hidden="true"

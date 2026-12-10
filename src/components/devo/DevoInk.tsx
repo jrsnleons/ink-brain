@@ -7,7 +7,9 @@ import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
 import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
-import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
+import { eraseAreaAlong, hitStrokesAlong } from "@/lib/ink/erase";
+import { getPenActivity, getToolSettings, setPenActivity, toolStyle } from "@/lib/tools/settings";
+import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
 import { simplifyPoints } from "@/lib/ink/simplify";
 import type { CanvasTool } from "@/components/canvas/InkCanvas";
 
@@ -36,6 +38,12 @@ interface Active {
   points: InkPoint[];
   working: Stroke[];
   changed: boolean;
+  /** Eraser circle radius (page units) and whether it cuts strokes (area) or removes them whole. */
+  radius: number;
+  area: boolean;
+  /** Colour and width for this stroke (a stylus button can pick another tool's settings). */
+  color: string;
+  size: number;
   lastX: number;
   lastY: number;
 }
@@ -174,7 +182,7 @@ export function DevoInk(props: DevoInkProps) {
       ctx.fillStyle = PAPERS[p.paper].accent;
       ctx.globalAlpha = 0.15;
       ctx.beginPath();
-      ctx.arc(a.lastX, a.lastY, ERASER_RADIUS, 0, Math.PI * 2);
+      ctx.arc(a.lastX, a.lastY, a.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 0.8;
       ctx.stroke();
@@ -183,7 +191,7 @@ export function DevoInk(props: DevoInkProps) {
     }
     drawStroke(
       ctx,
-      { id: "live", tool: a.mode, color: strokeColor(a.mode, p), size: strokeSize(a.mode, p), points: a.points },
+      { id: "live", tool: a.mode, color: a.color, size: a.size, points: a.points },
       { paper: p.paper },
     );
   }, [prepare, redrawInk]);
@@ -210,11 +218,19 @@ export function DevoInk(props: DevoInkProps) {
     e.pointerType === "mouse" ? 0.5 : e.pressure > 0 ? e.pressure : 0.5;
 
   const eraseTo = (a: Active, x: number, y: number) => {
-    const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, ERASER_RADIUS);
-    if (ids.length) {
-      const set = new Set(ids);
-      a.working = a.working.filter((s) => !set.has(s.id));
-      a.changed = true;
+    if (a.area) {
+      const res = eraseAreaAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (res.changed) {
+        a.working = res.strokes;
+        a.changed = true;
+      }
+    } else {
+      const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (ids.length) {
+        const set = new Set(ids);
+        a.working = a.working.filter((s) => !set.has(s.id));
+        a.changed = true;
+      }
     }
     a.lastX = x;
     a.lastY = y;
@@ -238,8 +254,10 @@ export function DevoInk(props: DevoInkProps) {
     if (e.pointerType === "mouse" && e.button !== 0 && !(e.buttons & 32)) return;
 
     e.preventDefault();
-    const penEraser = e.button === 5 || (e.buttons & 32) !== 0;
-    const mode: Mode = penEraser ? "eraser" : p.tool;
+    const ts = getToolSettings();
+    const { mode, byButton } = resolveMode({ pointerType: e.pointerType, button: e.button, buttons: e.buttons }, p.tool, ts);
+    // The selected tool supplies colour and width; a stylus button that picks another tool uses that tool's own settings.
+    const own = byButton && mode !== p.tool ? toolStyle(mode, ts) : null;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -253,10 +271,15 @@ export function DevoInk(props: DevoInkProps) {
       points: mode === "eraser" ? [] : [{ x, y, pressure: pressureOf(e), t: 0 }],
       working: p.strokes,
       changed: false,
+      radius: eraserRadius(ts),
+      area: ts.eraserMode === "area",
+      color: own ? own.color : strokeColor(mode, p),
+      size: own ? own.width : strokeSize(mode, p),
       lastX: x,
       lastY: y,
     };
     if (mode === "eraser") eraseTo(activeRef.current, x, y);
+    setPenActivity({ drawing: true, strokes: getPenActivity().strokes + 1 });
     schedule();
   };
 
@@ -303,6 +326,7 @@ export function DevoInk(props: DevoInkProps) {
     const a = activeRef.current;
     if (!a || a.pointerId !== e.pointerId) return;
     activeRef.current = null;
+    setPenActivity({ drawing: false });
     const p = propsRef.current;
     if (a.mode === "eraser") {
       if (a.changed) {
@@ -313,8 +337,8 @@ export function DevoInk(props: DevoInkProps) {
       const stroke: Stroke = {
         id: crypto.randomUUID(),
         tool: a.mode,
-        color: strokeColor(a.mode, p),
-        size: strokeSize(a.mode, p),
+        color: a.color,
+        size: a.size,
         points: simplifyPoints(a.points, 0.5),
       };
       const ctx = prepare(inkRef.current);

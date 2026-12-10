@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toolbar, colorFor, sizeFor } from "@/components/canvas/Toolbar";
+import { useToolbarLayout } from "@/components/canvas/toolbarLayout";
 import type { CanvasTool } from "@/components/canvas/InkCanvas";
 import { ConvertIcon, FocusIcon, MoreIcon } from "@/components/note/noteIcons";
 import { useFocusMode } from "@/components/shell/FocusMode";
@@ -94,6 +95,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
   const [colorSlot, setColorSlot] = useState(0);
   const [sizeStep, setSizeStepState] = useState(DEFAULT_PEN_STEP);
   const [penOnly, setPenOnly] = useState(true);
+  const { insets } = useToolbarLayout();
 
   const [wordOpen, setWordOpen] = useState(true);
   const [prayAlongOpen, setPrayAlongOpen] = useState(false);
@@ -697,7 +699,12 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
           </button>
         )}
 
-        <div className="h-full overflow-y-auto overscroll-contain" data-testid="devo-scroller">
+        <div
+          className="h-full overflow-y-auto overscroll-contain"
+          data-testid="devo-scroller"
+          // Leave room for the floating toolbar so it never covers a writing area.
+          style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}
+        >
           <article
             aria-label={devo.title}
             data-testid="devo-booklet"
@@ -861,9 +868,8 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
           </article>
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
-          <div className="pointer-events-auto max-w-full">
-            <Toolbar
+        <Toolbar
+              floating
               tool={tool}
               onTool={setTool}
               paper={note.paper}
@@ -881,8 +887,6 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
               onUndo={undo}
               onRedo={redo}
             />
-          </div>
-        </div>
 
         <Toast toast={toast} onClose={closeToast} />
       </div>

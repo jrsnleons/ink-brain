@@ -111,7 +111,7 @@ export function FreeformList() {
       )}
 
       {items === null ? (
-        <div role="status" aria-label="Loading canvases" className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3">
+        <div role="status" aria-label="Loading canvases" className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 @[60rem]:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <div key={i} className="m-skeleton h-[200px] rounded-[14px] border border-[#262626] bg-[#0A0A0A]" />
           ))}
@@ -122,7 +122,7 @@ export function FreeformList() {
           <p className="m-0 mt-1 text-sm text-text-muted">Tap New canvas to start writing anywhere, zoom out and keep going.</p>
         </div>
       ) : (
-        <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3" data-testid="freeform-list">
+        <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 min-[480px]:grid-cols-2 @[60rem]:grid-cols-3" data-testid="freeform-list">
           {items.map(({ note, strokes }, i) => (
             <li key={note.id} {...staggerProps(i)}>
               <Link

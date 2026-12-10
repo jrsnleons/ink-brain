@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export function PageTitle({ children }: { children: ReactNode }) {
   return (
-    <h1 className="m-0 font-serif text-[28px] font-medium tracking-[-0.01em] md:text-[32px]">{children}</h1>
+    <h1 className="m-0 font-serif text-[26px] font-medium leading-tight tracking-[-0.01em] @wide:text-[32px]">{children}</h1>
   );
 }
 

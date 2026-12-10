@@ -145,7 +145,7 @@ export function DevoHub() {
       <section
         aria-labelledby="devo-today"
         data-testid="devo-today"
-        className="flex min-h-[200px] flex-col gap-3 rounded-[18px] p-[22px] md:px-7"
+        className="flex min-h-[200px] flex-col gap-3 rounded-[18px] p-[22px] @wide:px-7"
         style={{
           backgroundColor: sepia.page,
           backgroundImage: `radial-gradient(${sepia.ink}30 1.4px, transparent 1.6px)`,
@@ -158,7 +158,7 @@ export function DevoHub() {
         </span>
         {today ? (
           <>
-            <h2 id="devo-today" className="m-0 font-serif text-[32px] font-semibold leading-[1.1] md:text-[38px]" data-testid="today-title">
+            <h2 id="devo-today" className="m-0 font-serif text-[32px] font-semibold leading-[1.1] @wide:text-[38px]" data-testid="today-title">
               {today.title}
             </h2>
             <div className="flex flex-wrap items-center gap-2 text-[14px]">
