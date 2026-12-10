@@ -6,6 +6,7 @@ import { PageTitle } from "@/components/shell/Placeholder";
 import { PlusIcon } from "@/components/shell/icons";
 import { useAuth } from "@/lib/auth";
 import { getStore, type Note } from "@/lib/data";
+import { staggerProps } from "@/lib/motion";
 import { parseYouTubeId, thumbnailUrl } from "@/lib/youtube";
 
 function whenLabel(iso: string): string {
@@ -66,9 +67,11 @@ export default function WatchPage() {
       )}
 
       {notes === null ? (
-        <p role="status" className="text-sm text-text-muted">
-          Loading…
-        </p>
+        <div role="status" aria-label="Loading video notes" className="flex flex-col gap-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="m-skeleton h-[84px] rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A]" />
+          ))}
+        </div>
       ) : notes.length === 0 ? (
         <section className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-[18px] border border-border-soft bg-surface px-6 py-10 text-center">
           <h2 className="m-0 font-serif text-[19px] font-semibold">No video notes yet</h2>
@@ -80,10 +83,10 @@ export default function WatchPage() {
         </section>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Video notes" data-testid="watch-list">
-          {notes.map((n) => {
+          {notes.map((n, i) => {
             const id = n.video_url ? parseYouTubeId(n.video_url) : null;
             return (
-              <li key={n.id}>
+              <li key={n.id} {...staggerProps(i)}>
                 <Link
                   href={`/note/?id=${encodeURIComponent(n.id)}`}
                   className="flex min-h-[84px] items-center gap-3.5 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3 hover:bg-[#0D0D0D] md:gap-4 md:px-4"

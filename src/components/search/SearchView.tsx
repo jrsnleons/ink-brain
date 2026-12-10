@@ -6,8 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { SearchIcon } from "@/components/shell/icons";
+import { Segmented } from "@/components/ui/Segmented";
 import { useAuth } from "@/lib/auth";
 import { getSearchStore, type SearchHit } from "@/lib/data";
+import { staggerProps } from "@/lib/motion";
 import { shortDate } from "@/lib/prayers";
 import { AskPanel } from "./AskPanel";
 import { FILTERS, Highlighted, TYPE_COLOR, TYPE_LABEL, clock, groupByNote, noteHref, type Filter } from "./format";
@@ -95,18 +97,6 @@ export function SearchView() {
   const shown = useMemo(() => (filter === "all" ? hits : hits.filter((h) => h.note_type === filter)), [hits, filter]);
   const groups = useMemo(() => groupByNote(shown), [shown]);
 
-  const tabBtn = (id: "results" | "ask", label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === id}
-      onClick={() => setTab(id)}
-      className={`h-11 flex-1 rounded-full text-sm font-medium ${tab === id ? "bg-accent text-on-accent" : "text-text-muted"}`}
-    >
-      {label}
-    </button>
-  );
-
   return (
     <div className="flex flex-col gap-4 md:gap-[18px]">
       <PageTitle>Search</PageTitle>
@@ -140,7 +130,7 @@ export function SearchView() {
               type="button"
               aria-pressed={on}
               onClick={() => setFilter(f.id)}
-              className={`flex h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium ${
+              className={`m-chip flex h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium ${
                 on ? "border-accent bg-accent text-on-accent" : "border-border-strong bg-surface text-text"
               }`}
             >
@@ -151,10 +141,21 @@ export function SearchView() {
         })}
       </div>
 
-      <div role="tablist" aria-label="Search or ask" className="flex gap-1 rounded-full border border-border bg-surface p-1 lg:hidden">
-        {tabBtn("results", "Results")}
-        {tabBtn("ask", "Ask your notes")}
-      </div>
+      <Segmented<"results" | "ask">
+        mode="tab"
+        label="Search or ask"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: "results", label: "Results" },
+          { id: "ask", label: "Ask your notes" },
+        ]}
+        className="flex gap-1 rounded-full border border-border bg-surface p-1 lg:hidden"
+        buttonClassName="h-11 flex-1 rounded-full text-sm font-medium"
+        activeClassName="text-on-accent"
+        inactiveClassName="text-text-muted"
+        thumbClassName="rounded-full bg-accent"
+      />
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className={`min-w-0 flex-1 flex-col gap-3 ${tab === "ask" ? "hidden lg:flex" : "flex"}`} data-testid="results">
@@ -163,6 +164,16 @@ export function SearchView() {
               Type to search your handwriting, text and video notes.
               <span className="mt-1 block text-xs">Press / to jump here from anywhere on this page.</span>
             </p>
+          )}
+          {status === "loading" && hits.length === 0 && (
+            <div role="status" aria-label="Searching" data-testid="results-skeleton" className="flex flex-col gap-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="m-skeleton flex flex-col gap-2 rounded-[14px] border border-border bg-surface p-4">
+                  <span className="h-3.5 w-1/3 rounded bg-[#1A1A1A]" />
+                  <span className="h-3.5 w-5/6 rounded bg-[#141414]" />
+                </div>
+              ))}
+            </div>
           )}
           {status === "error" && (
             <p role="alert" className="m-0 text-sm text-text-muted">
@@ -184,14 +195,15 @@ export function SearchView() {
               </p>
             </div>
           )}
-          {groups.map((g) => {
+          {groups.map((g, gi) => {
             const titleHit = g.hits.find((h) => h.kind === "note");
             const blockHits = g.hits.filter((h) => h.kind === "block");
             return (
               <article
                 key={g.note_id}
                 data-testid="result-card"
-                className="flex flex-col gap-1 rounded-[14px] border border-border bg-surface p-2 md:p-2.5"
+                style={staggerProps(gi).style}
+                className={`flex flex-col gap-1 rounded-[14px] border border-border bg-surface p-2 md:p-2.5 ${staggerProps(gi).className ?? ""}`}
               >
                 <Link href={noteHref(g.note_id)} className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 hover:bg-surface-2">
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: TYPE_COLOR[g.note_type] }} />

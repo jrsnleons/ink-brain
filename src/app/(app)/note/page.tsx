@@ -4,33 +4,34 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { NoteEditor } from "@/components/canvas/NoteEditor";
+import { DevotionalEditor } from "@/components/devo/DevotionalEditor";
 import { WatchEditor } from "@/components/watch/WatchEditor";
 import { useAuth } from "@/lib/auth";
 import { getStore } from "@/lib/data";
 
-/** Watch & write notes get their own editor; everything else uses NoteEditor. */
-function useIsVideo(id: string | null): boolean | null {
+/** Watch & write and devotional notes get their own editor; everything else uses NoteEditor. */
+function useNoteKind(id: string | null): { video: boolean; devo: boolean } | null {
   const { status } = useAuth();
-  const [found, setFound] = useState<{ id: string; video: boolean } | null>(null);
+  const [found, setFound] = useState<{ id: string; video: boolean; devo: boolean } | null>(null);
   useEffect(() => {
     if (!id || status === "loading") return;
     let cancelled = false;
     getStore()
       .getNote(id)
-      .then((n) => !cancelled && setFound({ id, video: n?.type === "video" }))
-      .catch(() => !cancelled && setFound({ id, video: false }));
+      .then((n) => !cancelled && setFound({ id, video: n?.type === "video", devo: n?.type === "devotional" }))
+      .catch(() => !cancelled && setFound({ id, video: false, devo: false }));
     return () => {
       cancelled = true;
     };
   }, [id, status]);
-  return found && found.id === id ? found.video : null;
+  return found && found.id === id ? found : null;
 }
 
 function NoteRoute() {
   const params = useSearchParams();
   const id = params.get("id");
   const view = params.get("view") === "text" ? "text" : "ink";
-  const video = useIsVideo(id);
+  const kind = useNoteKind(id);
   if (!id) {
     return (
       <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 bg-black text-[#EDEDED]">
@@ -41,8 +42,9 @@ function NoteRoute() {
       </div>
     );
   }
-  if (video === null) return <div className="flex-1 bg-black" />;
-  if (video) return <WatchEditor key={id} noteId={id} />;
+  if (kind === null) return <div className="flex-1 bg-black" />;
+  if (kind.video) return <WatchEditor key={id} noteId={id} />;
+  if (kind.devo) return <DevotionalEditor key={id} noteId={id} />;
   return <NoteEditor key={id} noteId={id} initialView={view} />;
 }
 
