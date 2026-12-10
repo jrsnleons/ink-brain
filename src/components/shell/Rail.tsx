@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { DevoIcon } from "@/components/devo/DevoIcon";
 import { useAuth } from "@/lib/auth";
 import { PAPERS, type PaperId } from "@/lib/paper";
 import {
@@ -25,6 +26,7 @@ type NavItem = { href: string; label: string; icon: ReactNode };
 const NAV: NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/journal/", label: "Journal", icon: <JournalIcon /> },
+  { href: "/devotional/", label: "Devotional", icon: <DevoIcon /> },
   { href: "/prayers/", label: "Prayers", icon: <PrayersIcon /> },
   { href: "/freeform/", label: "Freeform", icon: <FreeformIcon /> },
   { href: "/watch/", label: "Watch & write", icon: <WatchIcon /> },
