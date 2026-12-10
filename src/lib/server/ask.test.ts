@@ -19,7 +19,7 @@ const row = (id: string | null, over: Record<string, unknown> = {}) => ({
   note_id: `note-${id ?? "t"}`,
   note_title: `Title ${id ?? "t"}`,
   block_id: id,
-  snippet: `a [[still]] snippet ${id}`,
+  snippet: `a \uE000still\uE001 snippet ${id}`,
   rank: 0.5,
   ...over,
 });
@@ -123,7 +123,7 @@ describe("retrieval", () => {
   });
 
   it("keeps title-only hits as sources", async () => {
-    const { deps } = setup({ rpc: () => [row(null, { snippet: "[[Be]] [[still]] notes" })] });
+    const { deps } = setup({ rpc: () => [row(null, { snippet: "\uE000Be\uE001 \uE000still\uE001 notes" })] });
     const r = await handleAsk(AUTH, body(), deps);
     const src = (r.body as { sources: { id: string; text: string; block_id: string | null }[] }).sources[0];
     expect(src).toMatchObject({ id: "note:note-t", block_id: null, text: "Note title: Be still notes" });

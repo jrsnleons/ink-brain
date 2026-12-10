@@ -9,6 +9,7 @@ import { DevoInk, type DevoInkProps } from "./DevoInk";
 import { splitPassageRef } from "@/lib/devo/ref";
 import type { ApplicationItem, Block, Devotional } from "@/lib/data/types";
 import { PAPERS, type PaperId } from "@/lib/paper";
+import { imeEnterGuard } from "@/lib/ime";
 
 export type Tone = { ink: string; muted: string; accent: string; rule: string; page: string };
 
@@ -360,6 +361,7 @@ export function ApplicationList(props: {
         </p>
       )}
       <form
+        onKeyDown={imeEnterGuard}
         onSubmit={(e) => {
           e.preventDefault();
           submit();

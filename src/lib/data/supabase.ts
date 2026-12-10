@@ -1,3 +1,5 @@
+import { tagKey } from "@/lib/blocks";
+import { sanitizeTitle } from "@/lib/links/parse";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_SETTINGS,
@@ -38,7 +40,6 @@ import {
   validateVerseRef,
 } from "./prayerUtil";
 import { foldEdges } from "./linkUtil";
-import { afterTitleSaved } from "@/lib/links/service";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -121,7 +122,7 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
       .from("notes")
       .insert({
         type: input.type,
-        title: input.title,
+        title: sanitizeTitle(input.title),
         paper: input.paper,
         pattern: input.pattern,
         notebook_id: input.notebook_id ?? null,
@@ -137,13 +138,10 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
     id: string,
     patch: Partial<Pick<Note, "title" | "paper" | "pattern" | "notebook_id">>,
   ): Promise<Note> {
-    const before = patch.title !== undefined ? await this.getNote(id) : null;
+    if (patch.title !== undefined) patch = { ...patch, title: sanitizeTitle(patch.title) };
     const { data, error } = await this.db.from("notes").update(patch).eq("id", id).select(NOTE_COLS).single();
     fail(error);
-    // Renaming a note rewrites [[Old]] -> [[New]] in the paragraphs that link to it.
-    if (before && patch.title !== undefined && before.title !== patch.title) {
-      await afterTitleSaved(this, data as Note, before.title).catch((e) => console.error("link rewrite failed", e));
-    }
+    // Links to a renamed note are rewritten by the editor when the rename is committed (see createTitleCommitter).
     return data as Note;
   }
 
@@ -377,15 +375,21 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
   }
 
   private async findTagByName(name: string, excludeId?: string): Promise<Tag | null> {
-    let q = this.db.from("tags").select(TAG_COLS).ilike("name", escapeLike(name));
-    if (excludeId) q = q.neq("id", excludeId);
-    const { data, error } = await q.limit(1);
-    fail(error);
-    return ((data ?? [])[0] as Tag | undefined) ?? null;
+    // Compare NFC, and also the folded key (so a dotted capital I matches a plain i).
+    const forms = [...new Set([name.normalize("NFC"), tagKey(name)])];
+    for (const form of forms) {
+      let q = this.db.from("tags").select(TAG_COLS).ilike("name", escapeLike(form));
+      if (excludeId) q = q.neq("id", excludeId);
+      const { data, error } = await q.limit(1);
+      fail(error);
+      const hit = ((data ?? [])[0] as Tag | undefined) ?? null;
+      if (hit) return hit;
+    }
+    return null;
   }
 
   async createTag(name: string, color: string | null = null): Promise<Tag> {
-    const clean = name.trim();
+    const clean = name.normalize("NFC").trim();
     if (!clean) throw new Error("Tag name is empty");
     const hit = await this.findTagByName(clean);
     if (hit) return hit;
@@ -400,7 +404,7 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
   }
 
   async renameTag(id: string, name: string): Promise<Tag> {
-    const clean = name.trim();
+    const clean = name.normalize("NFC").trim();
     if (!clean) throw new Error("Tag name is empty");
     if (await this.findTagByName(clean, id)) throw new Error("A tag with that name already exists");
     const { data, error } = await this.db.from("tags").update({ name: clean }).eq("id", id).select(TAG_COLS).single();

@@ -9,6 +9,14 @@ import type { ReadBlock, ReadQuality } from "@/lib/ai/types";
 import { useAuth } from "@/lib/auth";
 import { matchBlocks } from "@/lib/blocks";
 import { getKnowledgeStore, getStore, type Block, type Note, type NotesStore } from "@/lib/data";
+import { clearDraft, stashDraft } from "@/lib/data/draftJournal";
+import { replayStashedDrafts } from "@/lib/data/replay";
+import { withRetry } from "@/lib/data/retry";
+import { createTitleCommitter, type LinkStore, type TitleCommitter } from "@/lib/links/service";
+import { sanitizeTitle } from "@/lib/links/parse";
+import { isComposingKey } from "@/lib/ime";
+import { saveLabel } from "@/components/ui/SaveStatus";
+import { getSupabase } from "@/lib/supabase/client";
 import { getReader } from "@/lib/reader";
 import { useFocusMode } from "@/components/shell/FocusMode";
 import { getDearGod, touchesPageBottom } from "@/lib/journal";
@@ -52,13 +60,15 @@ import { useToolbarLayout } from "./toolbarLayout";
 import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 
 const SAVE_DELAY = 800;
+/** A title that has rested this long (and differs from the last committed one) counts as a rename. */
+const TITLE_COMMIT_DELAY = 2500;
 const AUTO_READ_DELAY = 4000;
 const LONG_PRESS_MS = 600;
 
 type View = "ink" | "text";
 
 type Pages = Stroke[][];
-type SaveState = "saved" | "saving" | "error";
+type SaveState = "saved" | "saving" | "retrying" | "error";
 
 /** After undo/redo, keep every page that exists now (pages added later are emptied, not dropped). */
 function padPages(h: History<Pages>, count: number): History<Pages> {
@@ -132,6 +142,8 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const savedRef = useRef<Array<Stroke[] | undefined>>([]);
   const pageIdsRef = useRef<Array<string | undefined>>([]);
   const titleRef = useRef({ value: "", dirty: false });
+  const committerRef = useRef<TitleCommitter | null>(null);
+  const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const noteIdRef = useRef(noteId);
@@ -157,7 +169,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     setToast({ id: toastId.current, kind, text, action });
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
-  const kn = useKnowledge(noteId, loadState === "ready", (m) => showToast("error", m));
+  const kn = useKnowledge(noteId, loadState === "ready", (m) => showToast("error", m), (s) =>
+    setSaveState((cur) => (s === "recovered" ? (cur === "retrying" ? "saved" : cur) : s)),
+  );
   const knRef = useRef(kn);
   useEffect(() => {
     knRef.current = kn;
@@ -173,6 +187,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
       try {
         const store = getStore();
         storeRef.current = store;
+        // Edits that were typed but not saved when the page went away last time.
+        await replayStashedDrafts().catch(() => 0);
+        if (cancelled) return;
         const n = await store.getNote(noteId);
         if (cancelled) return;
         if (!n) {
@@ -197,6 +214,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         savedRef.current = strokes.slice();
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
+        committerRef.current = createTitleCommitter(store as unknown as LinkStore & Parameters<typeof createTitleCommitter>[0], noteId, n.title);
         const saved = loadView(noteId);
         viewportRef.current = saved;
         setViewport(saved);
@@ -220,10 +238,13 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     const store = storeRef.current;
     if (!store) return;
     const id = noteIdRef.current;
-    try {
+    const attempt = async () => {
       if (titleRef.current.dirty) {
-        titleRef.current.dirty = false;
-        await store.updateNote(id, { title: titleRef.current.value });
+        // Only forget the edit once it is stored: a failed write is retried by the next flush.
+        const typed = titleRef.current.value;
+        await store.updateNote(id, { title: sanitizeTitle(typed) });
+        if (titleRef.current.value === typed) titleRef.current.dirty = false;
+        clearDraft("title", id, typed);
       }
       const pages = pagesRef.current;
       for (let i = 0; i < pages.length; i++) {
@@ -243,6 +264,10 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         savedRef.current[i] = strokes;
         if (isNew) setPageIds(pageIdsRef.current.slice());
       }
+    };
+    try {
+      // A few tries with exponential backoff; the status shows "Couldn't save — retrying" meanwhile.
+      await withRetry(attempt, { onRetry: () => setSaveState("retrying") });
       const clean = pagesRef.current.every((s, i) => savedRef.current[i] === s) && !titleRef.current.dirty;
       setSaveState(clean ? "saved" : "saving");
     } catch (err) {
@@ -269,20 +294,39 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
     }, SAVE_DELAY);
   }, [flush]);
 
-  // Save when the tab/app goes away.
+  /** Persist the title, then rewrite [[links]] to it, but only if it really changed from the last committed title. */
+  const commitTitle = useCallback(async () => {
+    if (commitTimerRef.current) {
+      clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+    await flush();
+    const c = committerRef.current;
+    if (!c || titleRef.current.dirty) return;
+    try {
+      await c.commit(titleRef.current.value);
+    } catch (err) {
+      console.error("link rewrite failed", err);
+    }
+  }, [flush]);
+
+  // Save when the tab/app goes away. The title and paragraph edits are also stashed synchronously (draftJournal)
+  // as they are typed, so a reload inside the debounce window loses nothing even if these async writes do not finish.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") void commitTitle();
     };
-    const onPageHide = () => void flush();
+    const onPageHide = () => void commitTitle();
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onPageHide);
-      void flush();
+      window.removeEventListener("beforeunload", onPageHide);
+      void commitTitle();
     };
-  }, [flush]);
+  }, [commitTitle]);
 
   // -------------------------------------------------------------------------
   // Handwriting to text
@@ -367,7 +411,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
       } catch (err) {
         if (err instanceof AiError) {
           if (err.code === "unauthorized") {
-            if (!opts.auto) showToast("error", err.message, { href: "/sign-in/", label: "Sign in" });
+            if (!opts.auto) showToast("error", err.message, (getSupabase() ? { href: "/sign-in/", label: "Sign in" } : undefined));
             else setToast(null);
           } else showToast("error", err.message);
         } else {
@@ -589,7 +633,25 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const onTitle = (value: string) => {
     setTitle(value);
     titleRef.current = { value, dirty: true };
+    // Synchronous copy first: survives a reload inside the 800 ms debounce.
+    stashDraft("title", noteIdRef.current, value);
     scheduleSave();
+    // A title that rests for a while counts as a rename (blur, Enter and leaving commit at once).
+    if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+    commitTimerRef.current = setTimeout(() => void commitTitle(), TITLE_COMMIT_DELAY);
+  };
+
+  /** Blur / Enter: commit, and show the sanitised title when brackets or pipes were turned into spaces. */
+  const finishTitle = () => {
+    const typed = titleRef.current.value;
+    const clean = sanitizeTitle(typed);
+    if (clean !== typed.trim() && typed.trim()) {
+      setTitle(clean);
+      titleRef.current = { value: clean, dirty: true };
+      stashDraft("title", noteIdRef.current, clean);
+      showToast("info", "Brackets and | can't be used in a title, so they became spaces");
+    }
+    void commitTitle();
   };
 
   const patchNote = useCallback(
@@ -668,6 +730,13 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           wrapperClassName="relative block min-w-0 flex-1"
           value={title}
           onChange={(e) => onTitle(e.target.value)}
+          onBlur={finishTitle}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !isComposingKey(e)) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
           aria-label="Note title"
           placeholder="Untitled"
           className="h-11 w-full min-w-0 rounded-lg bg-transparent px-2 font-serif text-xl font-semibold text-white placeholder:text-[#6B6B6B]"
@@ -676,9 +745,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           role="status"
           aria-live="polite"
           data-testid="save-status"
-          className={`shrink-0 text-xs max-md:sr-only md:pr-1 ${saveState === "error" ? "text-[#FF7B72]" : "text-[#9A9A9A]"}`}
+          className={`shrink-0 text-xs max-md:sr-only md:pr-1 ${saveState === "error" ? "text-[#FF7B72]" : saveState === "retrying" ? "text-[#F2C46B]" : "text-[#9A9A9A]"}`}
         >
-          {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+          {saveLabel(saveState)}
         </span>
 
         <div role="group" aria-label="View" className="flex shrink-0 gap-0.5 rounded-xl border border-[#1F1F1F] bg-[#0D0D0D] p-[3px]">

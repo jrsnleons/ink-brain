@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import { SearchIcon } from "@/components/shell/icons";
+import { imeEnterGuard } from "@/lib/ime";
 
 /** The home screen's search box: Enter (or the keyboard's search key) opens /search/?q=… */
 export function HomeSearchBox({ className, placeholder }: { className: string; placeholder: string }) {
@@ -12,6 +13,7 @@ export function HomeSearchBox({ className, placeholder }: { className: string; p
   return (
     <form
       role="search"
+      onKeyDown={imeEnterGuard}
       className={`${className} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}
       onSubmit={(e) => {
         e.preventDefault();

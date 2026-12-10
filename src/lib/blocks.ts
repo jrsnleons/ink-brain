@@ -57,9 +57,34 @@ export function matchBlocks(oldBlocks: Block[], read: ReadBlock[], threshold = M
   });
 }
 
-/** "#Prayer  " -> "prayer". Empty string when nothing usable is left. */
+export const TAG_MAX_LENGTH = 40;
+
+/**
+ * How tag names are compared: Unicode NFC, locale-independent lower case, and the "i + combining dot above" that
+ * a dotted capital I (İ) lowercases to folded back to a plain i, so "İstanbul" and "istanbul" are one tag.
+ */
+export function tagKey(name: string): string {
+  return name.normalize("NFC").toLocaleLowerCase("und").replace(/i\u0307/g, "i").normalize("NFC");
+}
+
+/** "#Prayer  " -> "prayer". Empty string when nothing usable is left. Capped at TAG_MAX_LENGTH characters. */
 export function normalizeTagName(raw: string): string {
-  return raw.trim().replace(/^#+/, "").trim().replace(/\s+/g, "-").toLowerCase();
+  const clean = tagKey(raw.normalize("NFC").trim().replace(/^#+/, "").trim().replace(/\s+/g, "-"));
+  return Array.from(clean).slice(0, TAG_MAX_LENGTH).join("");
+}
+
+/** AI-suggested tags worth showing: trimmed, no duplicates (Faith / faith), none the block already has (T-3). */
+export function visibleSuggestions(suggested: string[], haveNames: Iterable<string>): string[] {
+  const seen = new Set<string>();
+  for (const n of haveNames) seen.add(normalizeTagName(n));
+  const out: string[] = [];
+  for (const s of suggested) {
+    const key = normalizeTagName(s);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(s.trim().replace(/^#+/, "").trim());
+  }
+  return out;
 }
 
 // Tag dots and chips on the black chrome. Colours come from the Tags design.

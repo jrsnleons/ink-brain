@@ -7,6 +7,7 @@ import type { PaperId } from "@/lib/paper";
 import { PAPERS } from "@/lib/paper";
 import { PrayersIcon } from "@/components/shell/icons";
 import { CloseIcon } from "./noteIcons";
+import { imeEnterGuard } from "@/lib/ime";
 
 export type Tone = { fg: string; muted: string; accent: string; field: string; border: string; onAccent: string };
 
@@ -39,6 +40,7 @@ export function PrayerTrackForm(props: {
     <form
       aria-label="Track as prayer request"
       data-testid="prayer-form"
+      onKeyDown={imeEnterGuard}
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit(clean || null);

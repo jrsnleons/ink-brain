@@ -13,7 +13,8 @@ export const MODELS: Record<ReadQuality, string> = {
 };
 const EFFORT: Record<ReadQuality, "low" | "medium"> = { fast: "low", careful: "medium", line: "low" };
 
-export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+// Vercel rejects request bodies above 4.5 MB, and the image travels as base64 (x 4/3): 3.2 MB of PNG fits.
+export const MAX_IMAGE_BYTES = Math.floor(3.2 * 1024 * 1024);
 export const MAX_EDGE = 2576;
 /** Largest visual-token grid the model reads without resizing. */
 export const MAX_TILES = 4784;
@@ -23,12 +24,12 @@ export const RATE_WINDOW_MS = 60_000;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export const RequestSchema = z.object({
-  // Generous string cap (6 MB of bytes is ~8 MB of base64); exact byte size is checked below.
-  image: z.string().min(1).max(8_500_000),
+  // String cap (3.2 MB of bytes is ~4.3 MB of base64); exact byte size is checked below.
+  image: z.string().min(1).max(4_500_000),
   width: z.number().int().positive().max(MAX_EDGE),
   height: z.number().int().positive().max(MAX_EDGE),
   quality: z.enum(["fast", "careful", "line"]),
-  noteType: z.enum(["journal", "freeform", "video", "webclip", "quick"]),
+  noteType: z.enum(["journal", "freeform", "video", "webclip", "quick", "devotional"]),
   existingTags: z.array(z.string().max(80)).max(500).default([]),
 });
 
@@ -109,7 +110,7 @@ function decodedSize(b64: string): number {
 /** Returns an error string, or null when the PNG header is fine and matches width x height. */
 function checkPng(b64: string, width: number, height: number): string | null {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return "image is not valid base64";
-  if (decodedSize(b64) > MAX_IMAGE_BYTES) return "image is larger than 6 MB";
+  if (decodedSize(b64) > MAX_IMAGE_BYTES) return "image is too large";
   const head = Buffer.from(b64.slice(0, 48), "base64"); // 36 bytes: signature + IHDR
   if (head.length < 24 || !PNG_SIGNATURE.every((b, i) => head[i] === b)) return "image is not a PNG";
   if (head.readUInt32BE(16) !== width || head.readUInt32BE(20) !== height) return "image size does not match width/height";
@@ -136,6 +137,9 @@ Rules:
 - links is always an empty list.
 - Do not comment on, summarise or answer the content. Output only the structured result.`;
 
+/** A tag goes into the prompt as one plain token: no line breaks, control characters or angle brackets (R-4). */
+const plainTag = (t: string) => t.replace(/[\u0000-\u001f\u007f<>]+/g, " ").replace(/\s+/g, " ").trim();
+
 function userText(width: number, height: number, noteType: string, existingTags: string[]): string {
   const journal =
     noteType === "journal"
@@ -143,7 +147,7 @@ function userText(width: number, height: number, noteType: string, existingTags:
       : "";
   return `Image size: ${width} x ${height} px.
 Note type: ${noteType}.
-${journal}Existing tags: ${existingTags.length ? existingTags.join(", ") : "(none)"}.
+${journal}Existing tags: ${existingTags.length ? existingTags.map(plainTag).join(", ") : "(none)"}.
 Transcribe the handwriting into blocks.`;
 }
 

@@ -25,9 +25,12 @@ export type Segment = { type: "text"; text: string } | { type: "link"; link: Wik
 
 const unescape = (s: string) => s.replace(/\\([[\]|\\])/g, "$1");
 
-/** Lowercase, trimmed, single-spaced: how titles are compared. */
+/**
+ * Lowercase, NFC, trimmed, single-spaced: how titles are compared. Brackets, pipes and line breaks count as spaces
+ * (a link cannot contain them), so a note titled "A|B [x]" still matches the link [[A B x]].
+ */
 export function normTitle(s: string): string {
-  return s.trim().replace(/\s+/g, " ").toLowerCase();
+  return s.normalize("NFC").replace(/[[\]|\n\r]+/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 /** A title as it is written inside brackets: no brackets, pipes or line breaks. */

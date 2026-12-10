@@ -1,7 +1,9 @@
 // GET /api/bible/passage?t=NKJV&b=43&c=3&v1=16&v2=17 (v2 optional, 999 = end of chapter).
 // Public Bible text, fetched from bolls.life. Server only (see next.config.ts).
-import { fetchPassage, Lru, parsePassageParams, PassageError } from "@/lib/bible/passage";
-import type { Passage } from "@/lib/bible/types";
+import type { FetchLike } from "@/lib/bible/passage";
+import { createPassageCaches, handlePassage } from "@/lib/bible/passageHandler";
+import { clientIp } from "@/lib/devo/http";
+import { createRateLimiter } from "@/lib/server/readPage";
 
 export const runtime = "nodejs";
 
@@ -18,7 +20,9 @@ function corsHeaders(origin: string | null): Record<string, string> {
   return h;
 }
 
-const cache = new Lru<Passage>(300);
+const caches = createPassageCaches();
+/** 60 requests per minute per IP, per server instance (same as the devo routes). */
+const limiter = createRateLimiter(60, 60_000);
 
 export function OPTIONS(request: Request): Response {
   return new Response(null, { status: 204, headers: corsHeaders(request.headers.get("origin")) });
@@ -26,22 +30,13 @@ export function OPTIONS(request: Request): Response {
 
 export async function GET(request: Request): Promise<Response> {
   const headers = corsHeaders(request.headers.get("origin"));
-  const parsed = parsePassageParams(new URL(request.url).searchParams);
-  if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400, headers });
-  const { t, ref } = parsed;
-  const key = `${t}:${ref.book}:${ref.chapter}:${ref.verse_from}-${ref.verse_to}`;
-  try {
-    let passage = cache.get(key);
-    if (!passage) {
-      passage = await fetchPassage(ref, t, fetch);
-      cache.set(key, passage);
-    }
-    return Response.json(passage, {
-      headers: { ...headers, "Cache-Control": "public, s-maxage=2592000, stale-while-revalidate=86400" },
-    });
-  } catch (e) {
-    const status = e instanceof PassageError ? e.status : 502;
-    const error = e instanceof PassageError ? e.message : "Bible text unavailable";
-    return Response.json({ error }, { status, headers });
-  }
+  const r = await handlePassage(new URL(request.url).searchParams, clientIp(request), {
+    fetch: fetch as unknown as FetchLike,
+    caches,
+    limiter,
+  });
+  const out = { ...headers };
+  if ("cacheControl" in r && r.cacheControl) out["Cache-Control"] = r.cacheControl;
+  if ("retryAfter" in r && r.retryAfter) out["Retry-After"] = String(r.retryAfter);
+  return Response.json(r.body, { status: r.status, headers: out });
 }

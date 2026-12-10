@@ -69,6 +69,18 @@ describe("LocalStore knowledge", () => {
     ]);
   });
 
+  it("treats NFC and NFD spellings, and a dotted capital I, as the same tag (T-1)", async () => {
+    const a = await store.createTag("Caf\u00e9");
+    const b = await store.createTag("Cafe\u0301");
+    expect(b.id).toBe(a.id);
+    const c = await store.createTag("cafe");
+    expect(c.id).not.toBe(a.id);
+    const i1 = await store.createTag("istanbul");
+    expect((await store.createTag("\u0130stanbul")).id).toBe(i1.id);
+    await expect(store.renameTag(c.id, "Cafe\u0301")).rejects.toThrow();
+    expect((await store.listTags()).length).toBe(3);
+  });
+
   it("rejects renaming onto another tag but allows changing case of itself", async () => {
     const a = await store.createTag("one");
     await store.createTag("Two");

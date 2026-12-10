@@ -48,7 +48,9 @@ export function resolveWith(index: TitleIndex, link: Pick<WikiLink, "full" | "ta
 export async function findNoteByTitle(store: LinkStore, title: string): Promise<Note | null> {
   const want = normTitle(title);
   if (!want) return null;
-  const found = await store.searchNotes(title.trim(), 50);
+  // Search on the longest plain word: titles that hold brackets or pipes are not substrings of the sanitised link text.
+  const token = sanitizeTitle(title).split(" ").sort((a, b) => b.length - a.length)[0] ?? title.trim();
+  const found = await store.searchNotes(token, 100);
   return found.find((n) => normTitle(n.title) === want) ?? null;
 }
 
@@ -256,6 +258,39 @@ export async function linkPendingMentions(store: LinkStore, search: SearchStore,
     created++;
   }
   return created;
+}
+
+/**
+ * Decides when a title change counts as a rename. The editor feeds it the title as typed; it only acts when the
+ * change is committed (blur, Enter, leaving the note, or the title resting for a while), always compares against the
+ * last COMMITTED title (never an in-between state such as "Serm"), and never renames to an empty title.
+ */
+export type TitleCommitter = {
+  /** The last committed (saved and rewritten-for) title. */
+  readonly committed: string;
+  /** Persisting the title is the caller's job; this rewrites the links. Returns the committed title, or null when nothing changed. */
+  commit(current: string): Promise<string | null>;
+};
+
+export function createTitleCommitter(store: LinkStore & SearchStore, noteId: string, initial: string): TitleCommitter {
+  let committed = initial;
+  return {
+    get committed() {
+      return committed;
+    },
+    async commit(current: string) {
+      const next = sanitizeTitle(current);
+      if (!next || normTitle(next) === normTitle(committed)) {
+        // an empty title never renames; a change of case or spacing only needs its new spelling remembered
+        if (next && next !== committed) committed = next;
+        return null;
+      }
+      const old = committed;
+      committed = next;
+      await afterTitleSaved(store, { id: noteId, title: next }, old);
+      return next;
+    },
+  };
 }
 
 /** Call after a note's title was saved: rewrites links that used the old title and resolves links that wait for the new one. */

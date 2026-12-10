@@ -7,6 +7,7 @@ import { formatWikilink, hasWikilinks, type WikiLink } from "@/lib/links/parse";
 import { NoteMatchList } from "./NoteMatchList";
 import { useNoteMatches, type MatchItem } from "./useNoteMatches";
 import { WikiText } from "./WikiText";
+import { isComposingKey } from "@/lib/ime";
 
 /** The "[[query" that ends at the caret, if any: where it starts and what has been typed after it. */
 export function pickerContext(value: string, caret: number): { start: number; query: string } | null {
@@ -95,22 +96,30 @@ export function LinkedParagraph(props: {
     setCtx(next);
   };
 
+  const choosing = useRef(false);
   const choose = async (item: MatchItem) => {
     const el = ref.current;
-    if (!el || !ctx) return;
-    const { start } = ctx;
-    const caret = el.selectionStart;
-    const base = el.value;
-    let title: string;
-    if (item.kind === "create") {
-      const note = await props.onCreateNote(item.title);
-      if (!note) return;
-      title = note.title;
-    } else title = item.note.title;
-    const insert = formatWikilink(title);
-    pendingCaret.current = start + insert.length;
-    setCtx(null);
-    props.onChange(base.slice(0, start) + insert + base.slice(Math.max(caret, start)));
+    if (!el || !ctx || choosing.current) return; // a second Enter or tap while the note is being created
+    choosing.current = true;
+    try {
+      const { start } = ctx;
+      let caret = el.selectionStart;
+      let title: string;
+      if (item.kind === "create") {
+        const note = await props.onCreateNote(item.title);
+        if (!note) return;
+        title = note.title;
+        caret = Math.max(caret, el.selectionStart);
+      } else title = item.note.title;
+      // Read the text now, not before the wait: whatever was typed meanwhile is kept.
+      const base = ref.current?.value ?? el.value;
+      const insert = formatWikilink(title);
+      pendingCaret.current = start + insert.length;
+      setCtx(null);
+      props.onChange(base.slice(0, start) + insert + base.slice(Math.max(Math.min(caret, base.length), start)));
+    } finally {
+      choosing.current = false;
+    }
   };
 
   return (
@@ -152,7 +161,7 @@ export function LinkedParagraph(props: {
           lastQuery.current = null;
         }}
         onKeyDown={(e) => {
-          if (!open) return;
+          if (!open || isComposingKey(e)) return;
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();

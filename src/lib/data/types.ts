@@ -222,7 +222,7 @@ export type SearchHit = {
   note_title: string;
   note_type: NoteType;
   block_id: string | null;
-  /** Matching text with the matched terms wrapped in [[ and ]] for highlighting. */
+  /** Matching text with the matched terms wrapped in U+E000 / U+E001 (see MARK_START in searchUtil) for highlighting. */
   snippet: string;
   /** Watch & write: video time of the block, when known. */
   video_time_s: number | null;

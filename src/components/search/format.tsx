@@ -30,9 +30,9 @@ export const FILTERS: { id: Filter; label: string }[] = [
   { id: "video", label: "Watch & write" },
 ];
 
-/** "[[match]]" markers in a snippet become <mark>. */
+/** Private-use markers (U+E000 ... U+E001) in a snippet become <mark>. Real [[brackets]] are shown as written. */
 export function Highlighted({ text }: { text: string }): ReactNode {
-  const parts = text.split(/\[\[([\s\S]*?)\]\]/g);
+  const parts = text.split(/\uE000([\s\S]*?)\uE001/g);
   return parts.map((p, i) =>
     i % 2 === 1 ? (
       <mark key={i} className="rounded px-[3px] text-inherit" style={{ background: "#8A6D1AAA" }}>

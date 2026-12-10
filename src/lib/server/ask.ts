@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { AskResponse, AskSource, ReadPageError } from "@/lib/ai/types";
-import { extractKeywords } from "@/lib/data/searchUtil";
+import { extractKeywords, stripMarks } from "@/lib/data/searchUtil";
 import { bearerToken, type RateLimiter } from "./readPage";
 
 export { extractKeywords };
@@ -145,7 +145,6 @@ async function retrieveRows(client: SearchClient, keywords: string[]): Promise<S
   return [...merged.values()].sort((a, b) => b.rank - a.rank).slice(0, MAX_SOURCES);
 }
 
-const stripMarks = (s: string) => s.replace(/\[\[|\]\]/g, "");
 const clip = (s: string) => (s.length > MAX_SOURCE_CHARS ? `${s.slice(0, MAX_SOURCE_CHARS - 1)}…` : s);
 
 async function sourcesFromRows(client: SearchClient, rows: SearchRow[]): Promise<AskSource[]> {

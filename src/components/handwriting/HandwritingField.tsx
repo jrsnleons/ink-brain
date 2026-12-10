@@ -15,8 +15,8 @@
  */
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
-import { deleteWordBefore, insertAt, setNativeValue } from "@/lib/handwriting/insert";
-import { HandwritingStrip } from "./HandwritingStrip";
+import { deleteWordBefore, insertAtLimited, setNativeValue } from "@/lib/handwriting/insert";
+import { HandwritingStrip, type InsertResult } from "./HandwritingStrip";
 import { markPenSeen, usePenSeen } from "./usePenSeen";
 
 type El = HTMLInputElement | HTMLTextAreaElement;
@@ -86,11 +86,12 @@ function useHandwriting({ multiline, enabled, label }: Opts) {
     caret.current = { start: at, end: at };
   };
 
-  const onInsert = useCallback((text: string) => {
+  const onInsert = useCallback((text: string): InsertResult => {
     if (!el) return;
     const p = pos(el);
-    const r = insertAt(el.value, p.start, p.end, text);
+    const r = insertAtLimited(el.value, p.start, p.end, text, el.maxLength);
     apply(el, r.value, r.caret);
+    return r.trimmed ? { trimmed: true } : undefined;
   }, [el]);
   const onSpace = useCallback(() => {
     if (!el) return;
@@ -169,7 +170,6 @@ function useHandwriting({ multiline, enabled, label }: Opts) {
   const penButton: ReactNode = showButton ? (
     <button
       type="button"
-      tabIndex={-1}
       aria-label={`Write ${label} with the pen`}
       aria-expanded={open}
       data-testid="hw-open"

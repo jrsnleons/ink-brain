@@ -12,7 +12,7 @@ import { linkBus } from "@/lib/links/bus";
 import { linksTo, normTitle } from "@/lib/links/parse";
 import { createQuickNote, type LinkStore } from "@/lib/links/service";
 import { PAPERS } from "@/lib/paper";
-import { normalizeTagName } from "@/lib/blocks";
+import { visibleSuggestions } from "@/lib/blocks";
 import { ConvertIcon, LinkIcon, PlusSmallIcon, TagIcon } from "./noteIcons";
 import { PrayerBadge, PrayerHint, paperTone } from "./PrayerControls";
 import { VerseList } from "./VerseList";
@@ -164,8 +164,7 @@ export function TextView(p: TextViewProps) {
                 const flashing = flash === b.id;
                 const linkSuggestions = b.suggested_links.filter((t) => !linksTo(b.text, t));
                 const real = (p.blockTags[b.id] ?? []).map((id) => tagById.get(id)).filter((t): t is Tag => Boolean(t));
-                const have = new Set(real.map((t) => t.name.toLowerCase()));
-                const suggested = b.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
+                const suggested = visibleSuggestions(b.suggested_tags, real.map((t) => t.name));
                 const linkCount = p.links.filter((l) => l.from_block_id === b.id).length;
                 const ref = p.long ? `${n + 1}` : `${i + 1}.${n + 1}`;
                 return (

@@ -9,6 +9,10 @@ import { getKnowledgeStore, getSearchStore, getStore } from "@/lib/data";
 import { getAsker } from "./asker";
 import { collectLocalSources } from "./askSources";
 import { noteHref } from "./format";
+import { getSupabase } from "@/lib/supabase/client";
+import { imeEnterGuard, isComposingKey } from "@/lib/ime";
+
+export const ASK_MAX_LENGTH = 500;
 
 type State =
   | { s: "idle" }
@@ -31,6 +35,10 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
   async function ask() {
     const q = question.trim();
     if (!q || state.s === "loading") return;
+    if (q.length > ASK_MAX_LENGTH) {
+      setState({ s: "error", code: "bad_request", message: `That question is too long (${q.length} of ${ASK_MAX_LENGTH} characters). Shorten it and try again` });
+      return;
+    }
     const id = ++run.current;
     setState({ s: "loading" });
     try {
@@ -67,6 +75,7 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
       </h2>
       <form
         className="flex flex-col gap-2.5"
+        onKeyDown={imeEnterGuard}
         onSubmit={(e) => {
           e.preventDefault();
           void ask();
@@ -78,12 +87,12 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !isComposingKey(e)) {
               e.preventDefault();
               void ask();
             }
           }}
-          maxLength={500}
+          maxLength={ASK_MAX_LENGTH}
           rows={3}
           placeholder="What have I learned about being still?"
           className="w-full resize-none rounded-xl border border-border-strong bg-surface-2 px-3.5 py-3 text-sm leading-[22px] text-text placeholder:text-text-muted"
@@ -141,7 +150,7 @@ export function AskPanel({ initialQuestion = "" }: { initialQuestion?: string })
         {state.s === "error" && (
           <div role="alert" className="m-rise-in flex flex-col gap-2 text-sm" data-testid="ask-error">
             <p className="m-0">{state.message}</p>
-            {state.code === "unauthorized" && (
+            {state.code === "unauthorized" && !!getSupabase() && (
               <Link
                 href="/sign-in/"
                 className="flex h-11 items-center justify-center rounded-xl border border-border-strong px-4 font-medium"

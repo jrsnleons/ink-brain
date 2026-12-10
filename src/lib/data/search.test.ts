@@ -30,14 +30,20 @@ describe("queryTerms", () => {
 
 describe("matchText", () => {
   it("wraps matched words and keeps original text", () => {
-    expect(matchText("Be still, and know", ["still"])?.snippet).toBe("Be [[still]], and know");
+    expect(matchText("Be still, and know", ["still"])?.snippet).toBe("Be \uE000still\uE001, and know");
+  });
+  it("does not mistake a real [[wikilink]] for a highlight (S-1)", () => {
+    const m = matchText("See [[Sermon notes]] about faith", ["faith"])!;
+    expect(m.snippet).toBe("See [[Sermon notes]] about \uE000faith\uE001");
+    const m2 = matchText("See [[Sermon notes]]", ["sermon"])!;
+    expect(m2.snippet).toBe("See [[\uE000Sermon\uE001 notes]]");
   });
   it("windows long text around the first match", () => {
     const long = Array.from({ length: 100 }, (_, i) => (i === 60 ? "needle" : `w${i}`)).join(" ");
     const s = matchText(long, ["needle"])!.snippet;
     expect(s.startsWith("…")).toBe(true);
     expect(s.endsWith("…")).toBe(true);
-    expect(s).toContain("[[needle]]");
+    expect(s).toContain("\uE000needle\uE001");
     expect(s.split(/\s+/).length).toBeLessThanOrEqual(33);
   });
 });
@@ -53,7 +59,7 @@ describe("LocalStore.search", () => {
     await note("Psalms", ["Be still, and know that I am God"]);
     const hits = await store.search("sti");
     expect(hits).toHaveLength(1);
-    expect(hits[0].snippet).toBe("Be [[still]], and know that I am God");
+    expect(hits[0].snippet).toBe("Be \uE000still\uE001, and know that I am God");
     expect(hits[0].kind).toBe("block");
     expect(hits[0].block_id).toBeTruthy();
   });
@@ -63,12 +69,12 @@ describe("LocalStore.search", () => {
     await note("B", ["be quiet"]);
     const hits = await store.search("be still");
     expect(hits.map((h) => h.note_title)).toEqual(["A"]);
-    expect(hits[0].snippet).toBe("[[be]] [[still]] and know");
+    expect(hits[0].snippet).toBe("\uE000be\uE001 \uE000still\uE001 and know");
   });
 
   it("ignores case and diacritics both ways", async () => {
     await note("Café notes", ["Résumé of the sermon"]);
-    expect((await store.search("RESUME"))[0].snippet).toBe("[[Résumé]] of the sermon");
+    expect((await store.search("RESUME"))[0].snippet).toBe("\uE000Résumé\uE001 of the sermon");
     expect(await store.search("café")).toHaveLength(1);
     expect((await store.search("cafe"))[0].kind).toBe("note");
   });
@@ -82,7 +88,7 @@ describe("LocalStore.search", () => {
       ["block", "Shopping"],
     ]);
     expect(hits[0].block_id).toBeNull();
-    expect(hits[0].snippet).toBe("[[Grace]]");
+    expect(hits[0].snippet).toBe("\uE000Grace\uE001");
   });
 
   it("breaks ties by recency", async () => {
