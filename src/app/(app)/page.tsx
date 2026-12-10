@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { VerseOfTheDay } from "@/components/bible/VerseOfTheDay";
+import { DevoHomeCard } from "@/components/devo/DevoHomeCard";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { HomeSearchBox } from "@/components/search/HomeSearchBox";
 import { PlusIcon, SettingsIcon } from "@/components/shell/icons";
@@ -174,6 +175,8 @@ export default function Home() {
         className="flex h-11 items-center gap-2.5 rounded-xl border border-border-soft bg-surface-2 px-3.5 text-sm text-text-muted md:hidden"
         placeholder="Search your notes…"
       />
+
+      <DevoHomeCard />
 
       {notes !== null && notes.length === 0 && (
       <section
