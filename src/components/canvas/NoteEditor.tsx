@@ -44,7 +44,7 @@ import {
   undoHistory,
   type History,
 } from "@/lib/ink/history";
-import type { CanvasTool } from "./InkCanvas";
+import type { ViewTool } from "./InkCanvas";
 import { ViewportCanvas, type ViewApi } from "./ViewportCanvas";
 import { ViewHud } from "./ViewHud";
 import { Toolbar } from "./Toolbar";
@@ -104,7 +104,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
-  const [tool, setTool] = useState<CanvasTool>("pen");
+  const [tool, setTool] = useState<ViewTool>("pen");
   const toolSettings = useToolSettings();
   const { insets } = useToolbarLayout();
   const [penOnly, setPenOnly] = useState(true);

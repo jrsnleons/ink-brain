@@ -12,8 +12,9 @@ import { simplifyPoints } from "@/lib/ink/simplify";
 import type { Viewport } from "@/lib/ink/types";
 import { ViewportCanvas } from "./ViewportCanvas";
 
-/** "lasso" only works in the movable view (pass `viewport`); the plain scrolling page treats it like the pen. */
-export type CanvasTool = "pen" | "highlighter" | "eraser" | "lasso";
+export type CanvasTool = "pen" | "highlighter" | "eraser";
+/** The movable-view canvas (ViewportCanvas) also has a lasso. */
+export type ViewTool = CanvasTool | "lasso";
 
 export interface InkCanvasProps {
   paper: PaperId;

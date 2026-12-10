@@ -180,7 +180,6 @@ function PresetButton({
   kind,
   value,
   active,
-  unit,
   color,
   paper,
   onApply,
@@ -189,7 +188,6 @@ function PresetButton({
   kind: ToolKind;
   value: number;
   active: boolean;
-  unit: number;
   color: string;
   paper: PaperId;
   onApply(): void;
@@ -203,7 +201,8 @@ function PresetButton({
     timer.current = null;
   };
   useEffect(() => clear, []);
-  const d = Math.min(26, Math.max(3, value * Math.max(0.5, unit)));
+  // Dot size follows the slider position, so thin and thick presets look clearly different.
+  const d = 4 + 20 * widthToPos(kind, value);
   return (
     <button
       type="button"
@@ -355,7 +354,7 @@ export function ToolPopover(p: ToolPopoverProps) {
                 aria-checked={on}
                 data-testid={`eraser-mode-${m}`}
                 onClick={() => p.onEraserMode(m)}
-                className={`h-11 flex-1 rounded-lg text-sm font-medium ${on ? "bg-[#1F1F1F] text-white" : "text-[#9A9A9A] hover:text-white"}`}
+                className={`h-11 flex-1 rounded-lg text-sm font-medium ${on ? "bg-[#2E2E33] text-white ring-1 ring-[#A78BFA]" : "text-[#9A9A9A] hover:text-white"}`}
               >
                 {m === "stroke" ? "Stroke" : "Area"}
               </button>
@@ -389,7 +388,6 @@ export function ToolPopover(p: ToolPopoverProps) {
             kind={kind}
             value={v}
             active={Math.abs(v - width) < 0.001}
-            unit={p.unit}
             color={color}
             paper={paper}
             onApply={() => p.onWidth(v)}

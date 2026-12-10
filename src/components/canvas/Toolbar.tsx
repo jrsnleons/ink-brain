@@ -19,7 +19,7 @@ import {
   type EraserMode,
 } from "@/lib/tools/settings";
 import { widthToPos, type ToolKind } from "@/lib/tools/slider";
-import type { CanvasTool } from "./InkCanvas";
+import type { CanvasTool, ViewTool } from "./InkCanvas";
 import { ToolPopover } from "./ToolPopover";
 import { EDGE_GAP, PILL_HEIGHT, STRIP_WIDTH, useToolbarPlacement } from "./toolbarLayout";
 
@@ -34,21 +34,21 @@ export const HIGHLIGHTER_COLORS: string[] = [...HIGHLIGHTER_SWATCHES];
  * The colour to draw with for a tool: what the toolbar last set for it (each tool remembers its own).
  * `slot` is ignored; it stays in the signature so older callers keep compiling.
  */
-export function colorFor(tool: CanvasTool, paper: PaperId, slot?: number): string {
+export function colorFor(tool: ViewTool, paper: PaperId, slot?: number): string {
   void paper;
   void slot;
   return toolStyle(tool === "highlighter" ? "highlighter" : "pen").color;
 }
 
 /** The width to draw with for a tool (page units). `step` is ignored; kept so older callers keep compiling. */
-export function sizeFor(tool: CanvasTool, step?: number): number {
+export function sizeFor(tool: ViewTool, step?: number): number {
   void step;
   return toolStyle(tool === "highlighter" ? "highlighter" : "pen").width;
 }
 
-export interface ToolbarProps {
-  tool: CanvasTool;
-  onTool(t: CanvasTool): void;
+export interface ToolbarProps<T extends ViewTool = CanvasTool> {
+  tool: T;
+  onTool(t: NoInfer<T>): void;
   paper: PaperId;
   onPaper(p: PaperId): void;
   pattern: PatternId;
@@ -134,7 +134,7 @@ function readUnit(override?: number): number {
   return Number.isFinite(u) && u > 0 ? u : 0.8;
 }
 
-export function Toolbar(p: ToolbarProps) {
+export function Toolbar<T extends ViewTool = CanvasTool>(p: ToolbarProps<T>) {
   const floating = !!p.floating;
   const settings = useToolSettings();
   const placement = useToolbarPlacement();
@@ -199,10 +199,10 @@ export function Toolbar(p: ToolbarProps) {
         e.preventDefault();
         cur.onRedo();
       } else if (!mod && !e.altKey) {
-        if (k === "p") cur.onTool("pen");
-        else if (k === "h") cur.onTool("highlighter");
-        else if (k === "e") cur.onTool("eraser");
-        else if (k === "l" && cur.lasso) cur.onTool("lasso");
+        if (k === "p") cur.onTool("pen" as T);
+        else if (k === "h") cur.onTool("highlighter" as T);
+        else if (k === "e") cur.onTool("eraser" as T);
+        else if (k === "l" && cur.lasso) cur.onTool("lasso" as T);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -305,13 +305,14 @@ export function Toolbar(p: ToolbarProps) {
     setPanel((cur) => (cur === which ? null : which));
   };
 
-  const selectTool = (t: CanvasTool) => {
-    if (p.tool === t && t !== "lasso") {
+  const selectTool = (t: ViewTool) => {
+    const tool: ViewTool = p.tool;
+    if (tool === t && t !== "lasso") {
       toggle(t);
       return;
     }
     setPanel(null);
-    p.onTool(t);
+    p.onTool(t as T);
   };
 
   const divider = (key: string) =>
