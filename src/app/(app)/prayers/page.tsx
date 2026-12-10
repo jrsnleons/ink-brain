@@ -113,6 +113,19 @@ export default function PrayersPage() {
     [reload, showError],
   );
 
+  /** Run a save for a dialog: the error is thrown (the dialog shows it and keeps its text); the list refreshes after. */
+  const saveOrThrow = useCallback(
+    async (fn: () => Promise<unknown>, failure: string): Promise<void> => {
+      try {
+        await fn();
+      } catch (err) {
+        throw new Error(`${failure}${err instanceof Error && err.message ? `: ${err.message}` : ""}`);
+      }
+      await reload().catch(() => {});
+    },
+    [reload],
+  );
+
   /** Collapse the card out of its list while the store call runs, then refresh. */
   const actLeaving = useCallback(
     async (id: string, fn: () => Promise<unknown>, failure: string, done?: string) => {
@@ -328,10 +341,9 @@ export default function PrayersPage() {
           mode="add"
           categories={categories}
           onClose={() => setAdding(false)}
-          onSave={(v) => {
-            setAdding(false);
+          onSave={async (v) => {
+            await saveOrThrow(() => getPrayerStore().createPrayer(v), "Could not add the prayer");
             setTab("open");
-            void act(() => getPrayerStore().createPrayer(v), "Could not add the prayer");
           }}
         />
       )}
@@ -341,10 +353,9 @@ export default function PrayersPage() {
           initial={{ text: editing.text, category: editing.category }}
           categories={categories}
           onClose={() => setEditing(null)}
-          onSave={(v) => {
+          onSave={async (v) => {
             const id = editing.id;
-            setEditing(null);
-            void act(() => getPrayerStore().updatePrayer(id, v), "Could not save your changes");
+            await saveOrThrow(() => getPrayerStore().updatePrayer(id, v), "Could not save your changes");
           }}
         />
       )}
@@ -352,10 +363,15 @@ export default function PrayersPage() {
         <AnsweredDialog
           prayerText={answering.text}
           onClose={() => setAnswering(null)}
-          onSave={(note) => {
+          onSave={async (note) => {
             const id = answering.id;
-            setAnswering(null);
-            void actLeaving(id, () => getPrayerStore().markAnswered(id, note), "Could not mark this answered", "Marked answered. Thank God.");
+            // The dialog stays open until this succeeds, then the card collapses out of the list.
+            await getPrayerStore()
+              .markAnswered(id, note)
+              .catch((err) => {
+                throw new Error(`Could not mark this answered. ${err instanceof Error && err.message ? err.message : "Try again"}`);
+              });
+            void actLeaving(id, async () => {}, "Could not refresh the list", "Marked answered. Thank God.");
           }}
         />
       )}

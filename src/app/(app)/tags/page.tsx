@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { staggerProps } from "@/lib/motion";
 import { normalizeTagName, tagColor } from "@/lib/blocks";
 import { getKnowledgeStore, type NoteType, type Tag, type TaggedBlock } from "@/lib/data";
+import { imeEnterGuard } from "@/lib/ime";
 
 type TagRow = Tag & { count: number };
 
@@ -229,6 +230,7 @@ export default function TagsPage() {
               {renaming === current.id ? (
                 <form
                   className="flex flex-col gap-2"
+                  onKeyDown={imeEnterGuard}
                   onSubmit={(e) => {
                     e.preventDefault();
                     const data = new FormData(e.currentTarget);

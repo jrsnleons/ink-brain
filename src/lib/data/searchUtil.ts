@@ -2,6 +2,18 @@
 // Postgres function public.search_notes: every word must match, as a prefix, ignoring case and accents.
 
 export const SNIPPET_WORDS = 30;
+
+/**
+ * Highlight markers in snippets: private-use characters, so a real [[wikilink]] in the text is never mistaken for a
+ * highlight. The SQL function public.search_notes uses the same two characters as StartSel / StopSel.
+ */
+export const MARK_START = "\uE000";
+export const MARK_END = "\uE001";
+
+/** Remove the highlight markers (and any private-use character already in the text). */
+export function stripMarks(s: string): string {
+  return s.replace(/[\uE000\uE001]/g, "");
+}
 const MAX_TERMS = 8;
 
 type Word = { start: number; end: number; norm: string };
@@ -30,13 +42,14 @@ export function queryTerms(query: string): string[] {
 export type TextMatch = {
   /** How many words in the text matched a query term. */
   hits: number;
-  /** Text window around the first match with matched words wrapped in [[ and ]]. */
+  /** Text window around the first match with matched words wrapped in MARK_START and MARK_END. */
   snippet: string;
 };
 
 /** Null unless every term is a prefix of at least one word in `text`. */
 export function matchText(text: string, terms: string[], maxWords = SNIPPET_WORDS): TextMatch | null {
   if (terms.length === 0) return null;
+  text = stripMarks(text);
   const ws = words(text);
   if (!terms.every((t) => ws.some((w) => w.norm.startsWith(t)))) return null;
   const hitIdx: number[] = [];
@@ -54,7 +67,7 @@ export function matchText(text: string, terms: string[], maxWords = SNIPPET_WORD
   let cursor = from;
   for (const i of hitIdx) {
     if (i < start || i >= end) continue;
-    out += text.slice(cursor, ws[i].start) + "[[" + text.slice(ws[i].start, ws[i].end) + "]]";
+    out += text.slice(cursor, ws[i].start) + MARK_START + text.slice(ws[i].start, ws[i].end) + MARK_END;
     cursor = ws[i].end;
   }
   out += text.slice(cursor, to);

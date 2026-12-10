@@ -6,6 +6,7 @@ import { drawStroke, drawStrokes } from "@/lib/ink/render";
 import { simplifyForLevel } from "@/lib/ink/simplify";
 import { getToolSettings } from "@/lib/tools/settings";
 import type { InkPoint, SmoothLevel, Stroke } from "@/lib/ink/types";
+import { getSupabase } from "@/lib/supabase/client";
 import { recognizeLine } from "@/lib/handwriting/recognize";
 import { DUR, useExit } from "@/lib/motion";
 import { markPenSeen, usePenSeen } from "./usePenSeen";
@@ -19,13 +20,16 @@ const PEN_ACTIVE_MS = 1500;
 
 type Status = "idle" | "reading" | "error" | "unauth";
 
+/** What a field reports back after an insert: `trimmed` when the text was cut to the field's maxLength. */
+export type InsertResult = { trimmed: boolean } | void;
+
 export interface HandwritingStripProps {
   label: string;
   multiline: boolean;
   /** The wrapper around the field; the strip sits under it and taps on it do not count as outside. */
   anchor: HTMLElement | null;
   /** Insert recognised text at the caret. */
-  onInsert(text: string): void;
+  onInsert(text: string): InsertResult;
   onSpace(): void;
   onBackspaceWord(): void;
   /** Close the strip and focus the field. */
@@ -76,6 +80,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [announce, setAnnounce] = useState("");
+  const [notice, setNotice] = useState("");
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   const strokesRef = useRef<Stroke[]>([]);
@@ -215,8 +220,9 @@ export function HandwritingStrip(props: HandwritingStripProps) {
       if (!text.trim()) {
         setStat("error");
       } else {
-        propsRef.current.onInsert(text);
-        setAnnounce(`Inserted ${text}`);
+        const res = propsRef.current.onInsert(text);
+        setNotice(res && res.trimmed ? "Too long — trimmed" : "");
+        setAnnounce(res && res.trimmed ? `Inserted ${text}, trimmed to fit` : `Inserted ${text}`);
         const done = convertingRef.current;
         commit(strokesRef.current.filter((s) => !done.has(s.id)));
         setStat("idle");
@@ -254,6 +260,7 @@ export function HandwritingStrip(props: HandwritingStripProps) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    setNotice("");
     if (e.pointerType === "pen") {
       markPenSeen();
       lastPenRef.current = Date.now();
@@ -318,6 +325,11 @@ export function HandwritingStrip(props: HandwritingStripProps) {
   };
   const done = async () => {
     if (strokesRef.current.length > 0 && statusRef.current !== "unauth") {
+      // After a failed conversion Done discards the ink and closes, instead of doing nothing (K-6).
+      if (statusRef.current === "error") {
+        closeRef.current();
+        return;
+      }
       if (!(await convert())) return;
     }
     closeRef.current();
@@ -339,6 +351,11 @@ export function HandwritingStrip(props: HandwritingStripProps) {
       const penBusy = Date.now() - lastPenRef.current < PEN_ACTIVE_MS || !!activeRef.current;
       const pending = strokesRef.current.length > 0 || convertingRef.current.size > 0;
       if (e.pointerType === "touch" && (penBusy || pending)) return;
+      // A mouse click outside converts what is written first instead of throwing it away (H-3).
+      if (pending && statusRef.current !== "unauth" && statusRef.current !== "error") {
+        if (statusRef.current !== "reading") void convertRef.current().finally(() => closeRef.current());
+        return;
+      }
       closeRef.current();
     };
     document.addEventListener("keydown", onKey);
@@ -355,16 +372,20 @@ export function HandwritingStrip(props: HandwritingStripProps) {
 
   if (typeof document === "undefined") return null;
 
+  // Device-only install (no Supabase): there is no sign-in to offer. Configured but signed out: link to the unlock screen.
+  const noSync = !getSupabase();
+  const NO_SYNC = "Handwriting to text needs sync to be set up";
+  const unlock = status === "unauth" && !noSync;
   const msg =
     status === "reading"
       ? "Reading…"
       : status === "unauth"
-        ? "Sign in to write into text boxes"
+        ? noSync
+          ? NO_SYNC
+          : "Unlock Inkbrain to write into text boxes"
         : status === "error"
           ? "Couldn't read that. Try again or use the keyboard."
-          : strokes.length === 0
-            ? "Write here with the pen"
-            : "";
+          : notice || (noSync ? NO_SYNC : strokes.length === 0 ? "Write here with the pen" : "");
 
   const style: React.CSSProperties = place?.phone
     ? { left: 0, right: 0, bottom: 0 }
@@ -409,10 +430,24 @@ export function HandwritingStrip(props: HandwritingStripProps) {
           <div
             data-testid="hw-status"
             className={`pointer-events-none absolute bottom-1.5 left-3 max-w-[calc(100%-24px)] text-xs ${
-              status === "error" || status === "unauth" ? "text-[#F87171]" : status === "reading" ? "text-[#A78BFA]" : "text-[#9A9A9A]"
+              status === "error" || status === "unauth" || (noSync && !notice && status === "idle")
+                ? "text-[#F87171]"
+                : status === "reading"
+                  ? "text-[#A78BFA]"
+                  : notice
+                    ? "text-[#F2C46B]"
+                    : "text-[#9A9A9A]"
             }`}
           >
             {msg}
+            {unlock && (
+              <>
+                {" "}
+                <a href="/sign-in/" className="pointer-events-auto underline">
+                  Unlock
+                </a>
+              </>
+            )}
           </div>
         )}
       </div>

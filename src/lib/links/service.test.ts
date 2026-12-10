@@ -7,6 +7,7 @@ import { matchBlocks } from "@/lib/blocks";
 import {
   acceptLinkSuggestion,
   buildTitleIndex,
+  createTitleCommitter,
   dismissLinkSuggestion,
   findNoteByTitle,
   findUnlinkedMentions,
@@ -147,16 +148,67 @@ describe("rename rewriting", () => {
   });
 });
 
-describe("store-level rename", () => {
-  it("updateNote with a new title rewrites links, and a pending [[New]] gets its row", async () => {
+describe("store-level rename (L-1)", () => {
+  it("updateNote alone never rewrites links, so debounced saves cannot corrupt other notes", async () => {
+    const a = await mkNote("Sermon notes");
+    const b = await mkWith("B", ["Read [[Sermon notes]]"]);
+    await syncBlockLinks(store, b.blocks[0], "", b.blocks[0].text);
+    // the audit scenario: pauses mid-word save intermediate titles
+    await store.updateNote(a.id, { title: "Serm" });
+    await store.updateNote(a.id, { title: "" });
+    await store.updateNote(a.id, { title: "Sermon notes 2" });
+    expect((await store.listBlocks(b.note.id))[0].text).toBe("Read [[Sermon notes]]");
+  });
+
+  it("a committed rename rewrites from the last committed title, once", async () => {
+    const a = await mkNote("Sermon notes");
+    const b = await mkWith("B", ["Read [[Sermon notes]]"]);
+    await syncBlockLinks(store, b.blocks[0], "", b.blocks[0].text);
+    const c = createTitleCommitter(store, a.id, a.title);
+    for (const typed of ["Serm", "", "Sermon notes 2"]) {
+      await store.updateNote(a.id, { title: typed });
+      // intermediate states are never committed
+    }
+    expect(await c.commit("Sermon notes 2")).toBe("Sermon notes 2");
+    expect((await store.listBlocks(b.note.id))[0].text).toBe("Read [[Sermon notes 2]]");
+    expect(await c.commit("Sermon notes 2")).toBeNull();
+    expect(c.committed).toBe("Sermon notes 2");
+  });
+
+  it("never renames to an empty title and keeps the old committed title as the source", async () => {
+    const a = await mkNote("Alpha");
+    const b = await mkWith("B", ["see [[Alpha]]"]);
+    await syncBlockLinks(store, b.blocks[0], "", b.blocks[0].text);
+    const c = createTitleCommitter(store, a.id, "Alpha");
+    expect(await c.commit("   ")).toBeNull();
+    expect(await c.commit("[[]]")).toBeNull();
+    expect(c.committed).toBe("Alpha");
+    expect((await store.listBlocks(b.note.id))[0].text).toBe("see [[Alpha]]");
+    await store.updateNote(a.id, { title: "Beta" });
+    expect(await c.commit("Beta")).toBe("Beta");
+    expect((await store.listBlocks(b.note.id))[0].text).toBe("see [[Beta]]");
+  });
+
+  it("a committed new title also gives a pending [[New]] its row", async () => {
     const target = await mkNote("Old name");
-    const s = await mkWith("S", ["a [[Old name|old]] b"]);
-    await syncBlockLinks(store, s.blocks[0], "", s.blocks[0].text);
     const waiting = await mkWith("W", ["see [[Future title]]"]);
+    const c = createTitleCommitter(store, target.id, "Old name");
     await store.updateNote(target.id, { title: "Future title" });
-    expect((await store.listBlocks(s.note.id))[0].text).toBe("a [[Future title|old]] b");
-    expect((await store.listBacklinks(target.id)).map((b) => b.note_title).sort()).toEqual(["S", "W"]);
+    await c.commit("Future title");
+    expect((await store.listBacklinks(target.id)).map((x) => x.note_title)).toEqual(["W"]);
     expect(waiting.note.id).toBeTruthy();
+  });
+});
+
+describe("titles and links (L-2)", () => {
+  it("the store turns brackets and pipes in a title into spaces", async () => {
+    const n = await mkNote("A|B [x]");
+    expect(n.title).toBe("A B x");
+    expect((await store.updateNote(n.id, { title: "C]] | [[D" })).title).toBe("C D");
+  });
+  it("links resolve to notes whose stored title still has the characters (older data)", async () => {
+    const legacy = { id: "n1", title: "A|B [x]" } as Note;
+    expect(resolveWith(buildTitleIndex([legacy]), { full: "A B x", target: "A B x" })).toBe(legacy);
   });
 });
 

@@ -10,13 +10,14 @@ import { useNoteMatches, type MatchItem } from "@/components/links/useNoteMatche
 import { useTitleIndex } from "@/components/links/useTitleIndex";
 import { createQuickNote, type LinkStore } from "@/lib/links/service";
 import { linksTo, normTitle, parseWikilinks } from "@/lib/links/parse";
-import { normalizeTagName, tagColor } from "@/lib/blocks";
+import { normalizeTagName, tagColor, visibleSuggestions } from "@/lib/blocks";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
 import { DUR, exitMs, useChangedSinceMount, useExit, useExitList, useListMotion } from "@/lib/motion";
 import { CheckSmallIcon, CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
 import { CHROME_TONE, PrayerHint, PrayerTrackForm } from "./PrayerControls";
 import { VerseList } from "./VerseList";
 import type { Knowledge } from "./useKnowledge";
+import { isComposingKey } from "@/lib/ime";
 
 const label = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#9A9A9A]";
 /** Keeps a 32px chip looking like the design while its touch target is 44px. */
@@ -105,6 +106,7 @@ function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge 
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
+          if (isComposingKey(e)) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
             setOpen(true);
@@ -206,6 +208,7 @@ function NotePicker({ block, currentNoteId, knowledge }: { block: Block; current
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(e) => {
+          if (isComposingKey(e)) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
             setActive((a) => Math.min(items.length - 1, a + 1));
@@ -315,8 +318,7 @@ export function BlockSheet(props: {
     const t = tagById.get(id);
     return t ? [t] : [];
   });
-  const have = new Set(real.map((t) => t.name.toLowerCase()));
-  const suggested = block.suggested_tags.filter((s) => !have.has(normalizeTagName(s)));
+  const suggested = visibleSuggestions(block.suggested_tags, real.map((t) => t.name));
   const links = knowledge.links.filter((l) => l.from_block_id === block.id);
   const titles = useTitleIndex();
   const suggestedLinks = block.suggested_links.filter((t) => !linksTo(block.text, t));

@@ -5,6 +5,9 @@ import { cleanVerseText } from "./clean";
 import { END_OF_CHAPTER, formatRef } from "./parse";
 import { TRANSLATIONS, type Passage, type PassageVerse } from "./types";
 
+/** Verses per chapter never exceed 176; a little room for translations that split verses. */
+export const MAX_VERSE = 200;
+
 export const BOLLS_BASE = "https://bolls.life";
 
 export function chapterUrl(t: BibleTranslation, book: number, chapter: number): string {
@@ -41,6 +44,8 @@ export function parsePassageParams(p: URLSearchParams): { t: BibleTranslation; r
   if (!book) return { error: "Unknown book" };
   if (c < 1 || c > book.chapters) return { error: "Chapter out of range" };
   if (v1 < 1 || v2 < v1) return { error: "Invalid verse range" };
+  // No chapter has more than 176 verses (Psalm 119); 999 still means "to the end of the chapter".
+  if (v1 > MAX_VERSE || (v2 > MAX_VERSE && v2 < END_OF_CHAPTER) || v2 > END_OF_CHAPTER) return { error: "Verse out of range" };
   return { t, ref: { book: b, chapter: c, verse_from: v1, verse_to: v2 } };
 }
 
@@ -78,12 +83,13 @@ export type FetchLike = (
   init?: { signal?: AbortSignal; headers?: Record<string, string> },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
-export async function fetchPassage(
-  ref: VerseRefInput,
+/** The whole chapter (cleaned, sorted verses) from bolls.life. */
+export async function fetchChapter(
+  ref: Pick<VerseRefInput, "book" | "chapter">,
   t: BibleTranslation,
   fetchFn: FetchLike,
   timeoutMs = 8000,
-): Promise<Passage> {
+): Promise<PassageVerse[]> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let data: unknown;
@@ -102,9 +108,23 @@ export async function fetchPassage(
   }
   const all = normalizeRows(data);
   if (looksLikeUnavailableNotice(all)) throw new PassageError(`${t} is not available from bolls.life`, 502);
-  const verses = sliceVerses(all, ref.verse_from, ref.verse_to);
+  return all;
+}
+
+/** Cut a chapter down to the requested verses. 404 when none of them exist. */
+export function passageFromChapter(ref: VerseRefInput, t: BibleTranslation, chapter: PassageVerse[]): Passage {
+  const verses = sliceVerses(chapter, ref.verse_from, ref.verse_to);
   if (verses.length === 0) throw new PassageError("Passage not found", 404);
   return { ref, translation: t, label: formatRef(ref), verses };
+}
+
+export async function fetchPassage(
+  ref: VerseRefInput,
+  t: BibleTranslation,
+  fetchFn: FetchLike,
+  timeoutMs = 8000,
+): Promise<Passage> {
+  return passageFromChapter(ref, t, await fetchChapter(ref, t, fetchFn, timeoutMs));
 }
 
 /** Tiny in-memory LRU. */

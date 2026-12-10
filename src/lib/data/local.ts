@@ -1,3 +1,5 @@
+import { tagKey } from "@/lib/blocks";
+import { sanitizeTitle } from "@/lib/links/parse";
 import { createStore, del, get, set, values, type UseStore } from "idb-keyval";
 import {
   DEFAULT_SETTINGS,
@@ -37,9 +39,8 @@ import {
   sortPrayers,
   validateVerseRef,
 } from "./prayerUtil";
-import { matchText, queryTerms } from "./searchUtil";
+import { fold, matchText, queryTerms } from "./searchUtil";
 import { foldEdges } from "./linkUtil";
-import { afterTitleSaved } from "@/lib/links/service";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -122,7 +123,7 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
       id: crypto.randomUUID(),
       notebook_id: input.notebook_id ?? null,
       type: input.type,
-      title: input.title,
+      title: sanitizeTitle(input.title),
       paper: input.paper,
       pattern: input.pattern,
       video_url: input.video_url ?? null,
@@ -140,12 +141,11 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   ): Promise<Note> {
     const existing = await this.getNote(id);
     if (!existing) throw new Error("Note not found");
+    // A title cannot hold brackets or pipes (a link could never name it): they become spaces.
+    if (patch.title !== undefined) patch = { ...patch, title: sanitizeTitle(patch.title) };
     const next: Note = { ...existing, ...patch, updated_at: now() };
     await set(id, next, this.s().notes);
-    // Renaming a note rewrites [[Old]] -> [[New]] in the paragraphs that link to it.
-    if (patch.title !== undefined && patch.title !== existing.title) {
-      await afterTitleSaved(this, next, existing.title).catch((e) => console.error("link rewrite failed", e));
-    }
+    // Links to a renamed note are rewritten by the editor when the rename is committed (see createTitleCommitter).
     return next;
   }
 
@@ -363,9 +363,10 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   }
 
   async createTag(name: string, color: string | null = null): Promise<Tag> {
-    const clean = name.trim();
+    const clean = name.normalize("NFC").trim();
     if (!clean) throw new Error("Tag name is empty");
-    const hit = (await values<Tag>(this.s().tags)).find((t) => t.name.toLowerCase() === clean.toLowerCase());
+    const key = tagKey(clean);
+    const hit = (await values<Tag>(this.s().tags)).find((t) => tagKey(t.name) === key);
     if (hit) return hit;
     const tag: Tag = { id: crypto.randomUUID(), name: clean, color };
     await set(tag.id, tag, this.s().tags);
@@ -373,12 +374,12 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   }
 
   async renameTag(id: string, name: string): Promise<Tag> {
-    const clean = name.trim();
+    const clean = name.normalize("NFC").trim();
     if (!clean) throw new Error("Tag name is empty");
     const all = await values<Tag>(this.s().tags);
     const existing = all.find((t) => t.id === id);
     if (!existing) throw new Error("Tag not found");
-    if (all.some((t) => t.id !== id && t.name.toLowerCase() === clean.toLowerCase())) {
+    if (all.some((t) => t.id !== id && tagKey(t.name) === tagKey(clean))) {
       throw new Error("A tag with that name already exists");
     }
     const next = { ...existing, name: clean };
@@ -500,9 +501,9 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
   }
 
   async searchNotes(query: string, limit = 10): Promise<Note[]> {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     const notes = await this.listNotes();
-    return notes.filter((n) => !q || n.title.toLowerCase().includes(q)).slice(0, limit);
+    return notes.filter((n) => !q || fold(n.title).includes(q)).slice(0, limit);
   }
 
   // -------------------------------------------------------------------------

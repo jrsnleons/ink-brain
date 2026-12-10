@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "@/lib/data/types";
-import { iou, matchBlocks, normalizeTagName, tagColor } from "./blocks";
+import { iou, matchBlocks, normalizeTagName, tagColor, tagKey, visibleSuggestions } from "./blocks";
 
 const block = (id: string, bbox: Block["bbox"]): Block => ({
   id,
@@ -75,5 +75,30 @@ describe("matchBlocks prayer hint", () => {
       { bbox: { x: 0, y: 300, w: 100, h: 40 }, text: "plain", suggested_tags: [] },
     ]);
     expect(out.map((b) => b.suggested_prayer)).toEqual([false, true, false]);
+  });
+});
+
+describe("visibleSuggestions (T-3)", () => {
+  it("trims, de-duplicates and drops tags the block already has", () => {
+    expect(visibleSuggestions(["Faith", "faith", " Hope ", "#Grace", ""], ["grace"])).toEqual(["Faith", "Hope"]);
+  });
+});
+
+describe("tag names (T-1, T-2)", () => {
+  it("NFC and NFD spellings are one tag key", () => {
+    expect(tagKey("Caf\u00e9")).toBe(tagKey("Cafe\u0301"));
+    expect(normalizeTagName("Cafe\u0301")).toBe("caf\u00e9");
+    expect(normalizeTagName("Caf\u00e9")).toBe(normalizeTagName("Cafe\u0301"));
+  });
+  it("a dotted capital I folds to a plain i", () => {
+    expect(normalizeTagName("\u0130stanbul")).toBe("istanbul");
+    expect(tagKey("\u0130STANBUL")).toBe("istanbul");
+  });
+  it("different letters stay different (cafe is not caf\u00e9)", () => {
+    expect(tagKey("cafe")).not.toBe(tagKey("caf\u00e9"));
+  });
+  it("caps the length at 40 characters, counting an emoji as one", () => {
+    expect(Array.from(normalizeTagName("x".repeat(600))).length).toBe(40);
+    expect(Array.from(normalizeTagName("\u{1F600}".repeat(60))).length).toBe(40);
   });
 });

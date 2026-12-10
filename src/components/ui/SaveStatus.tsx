@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export type SaveState = "saving" | "saved" | "error" | string;
+export type SaveState = "saving" | "saved" | "retrying" | "error" | string;
+
+/** The words for each state. "retrying": a save failed and will be tried again by itself. */
+export function saveLabel(state: SaveState): string {
+  return state === "saving" ? "Saving…" : state === "retrying" ? "Couldn't save — retrying" : state === "error" ? "Not saved" : "Saved";
+}
 
 /**
  * "Saving…" / "Saved" / "Not saved" that cross-fades between states, with a
@@ -10,7 +15,7 @@ export type SaveState = "saving" | "saved" | "error" | string;
  * toolbar around it never shifts.
  */
 export function SaveStatus({ state, className = "" }: { state: SaveState; className?: string }) {
-  const text = state === "saving" ? "Saving…" : state === "error" ? "Not saved" : "Saved";
+  const text = saveLabel(state);
   const [prev, setPrev] = useState<string | null>(null);
   const [cur, setCur] = useState(text);
   const timer = useRef<number | undefined>(undefined);
@@ -28,7 +33,7 @@ export function SaveStatus({ state, className = "" }: { state: SaveState; classN
       role="status"
       aria-live="polite"
       data-testid="save-status"
-      data-state={state === "saving" ? "saving" : state === "error" ? "error" : "saved"}
+      data-state={state === "saving" ? "saving" : state === "retrying" ? "retrying" : state === "error" ? "error" : "saved"}
       className={`relative inline-grid shrink-0 items-center text-xs ${state === "error" ? "text-[#FF7B72]" : "text-[#9A9A9A]"} ${className}`}
     >
       {prev !== null && (

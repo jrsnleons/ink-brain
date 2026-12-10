@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Stroke } from "@/lib/ink/types";
 import { MAX_EDGE, inkBounds, planCrop, transformStrokes, withinLimits } from "./geometry";
-import { deleteWordBefore, insertAt, setNativeValue } from "./insert";
+import { deleteWordBefore, insertAt, insertAtLimited, setNativeValue } from "./insert";
 import { joinBlocks } from "./recognize";
 
 const stroke = (pts: Array<[number, number]>, size = 3): Stroke => ({
@@ -123,5 +123,35 @@ describe("joinBlocks", () => {
   it("joins with spaces or newlines", () => {
     expect(joinBlocks(blocks)).toBe("a b c");
     expect(joinBlocks(blocks, true)).toBe("a  b\nc");
+  });
+});
+
+describe("insertAtLimited (H-1)", () => {
+  it("behaves like insertAt when the text fits or there is no limit", () => {
+    expect(insertAtLimited("abc", 3, 3, "def", 40)).toEqual({ ...insertAt("abc", 3, 3, "def"), trimmed: false });
+    expect(insertAtLimited("abc", 3, 3, "def")).toEqual({ ...insertAt("abc", 3, 3, "def"), trimmed: false });
+  });
+  it("cuts pen text so a 40-character field never overflows", () => {
+    const r = insertAtLimited("", 0, 0, "a".repeat(120), 40);
+    expect(r.value.length).toBe(40);
+    expect(r.trimmed).toBe(true);
+    expect(r.caret).toBe(40);
+  });
+  it("cuts an 800-character insert into a 500-character box that already has text", () => {
+    const r = insertAtLimited("What about", 10, 10, "word ".repeat(160), 500);
+    expect(r.value.length).toBeLessThanOrEqual(500);
+    expect(r.value.startsWith("What about word")).toBe(true);
+    expect(r.trimmed).toBe(true);
+  });
+  it("inserts nothing when the field is already full", () => {
+    const full = "x".repeat(40);
+    const r = insertAtLimited(full, 40, 40, "more", 40);
+    expect(r.value).toBe(full);
+    expect(r.trimmed).toBe(true);
+  });
+  it("a selection being replaced frees room", () => {
+    const r = insertAtLimited("1234567890", 0, 10, "abcdefghijklmnop", 10);
+    expect(r.value).toBe("abcdefghij");
+    expect(r.trimmed).toBe(true);
   });
 });

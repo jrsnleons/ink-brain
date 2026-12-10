@@ -22,6 +22,30 @@ export function insertAt(value: string, start: number, end: number, text: string
   return { value: before + inserted + after, caret: before.length + lead.length + clean.length + (tail ? 1 : 0) };
 }
 
+/**
+ * Like insertAt, but the result never exceeds `maxLength` (programmatic value changes ignore the maxlength attribute).
+ * The text is cut from its end; `trimmed` says whether anything was lost.
+ */
+export function insertAtLimited(
+  value: string,
+  start: number,
+  end: number,
+  text: string,
+  maxLength?: number,
+): Edit & { trimmed: boolean } {
+  const full = insertAt(value, start, end, text);
+  if (!maxLength || maxLength < 0 || full.value.length <= maxLength) return { ...full, trimmed: false };
+  let clean = text.trim();
+  let r = full;
+  while (clean && r.value.length > maxLength) {
+    clean = clean.slice(0, Math.max(0, clean.length - (r.value.length - maxLength))).trimEnd();
+    r = clean ? insertAt(value, start, end, clean) : { value, caret: Math.max(0, Math.min(start, value.length)) };
+  }
+  // A lone leading/trailing space added around the cut text may still push past the limit.
+  if (r.value.length > maxLength) r = { value, caret: Math.max(0, Math.min(start, value.length)) };
+  return { ...r, trimmed: true };
+}
+
 /** Delete the word (and the whitespace before the caret) just before the caret. */
 export function deleteWordBefore(value: string, caret: number): Edit {
   const c = Math.max(0, Math.min(caret, value.length));

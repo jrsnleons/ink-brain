@@ -32,7 +32,8 @@ export async function readPage(req: ReadPageRequest): Promise<ReadPageResponse> 
   const auth = getSupabase()?.auth;
   const { data } = (await auth?.getSession()) ?? { data: { session: null } };
   const token = data.session?.access_token;
-  if (!token) throw new AiError("unauthorized", FRIENDLY.unauthorized);
+  // A device-only install has no sign-in to offer.
+  if (!token) throw new AiError("unauthorized", auth ? FRIENDLY.unauthorized : "Handwriting reading needs sync to be set up");
 
   const base = process.env.NEXT_PUBLIC_API_BASE ?? "";
   let res: Response;
@@ -68,7 +69,7 @@ export async function askNotes(req: AskRequest): Promise<AskResponse> {
   const auth = getSupabase()?.auth;
   const { data } = (await auth?.getSession()) ?? { data: { session: null } };
   const token = data.session?.access_token;
-  if (!token) throw new AiError("unauthorized", ASK_FRIENDLY.unauthorized);
+  if (!token) throw new AiError("unauthorized", auth ? ASK_FRIENDLY.unauthorized : "Asking your notes needs sync to be set up");
 
   const base = process.env.NEXT_PUBLIC_API_BASE ?? "";
   let res: Response;

@@ -13,6 +13,8 @@ import {
   type VerseRef,
 } from "@/lib/data";
 import { normalizeTagName } from "@/lib/blocks";
+import { clearDraft, stashDraft } from "@/lib/data/draftJournal";
+import { withRetry } from "@/lib/data/retry";
 import { findVerseRefs } from "@/lib/bible/parse";
 import { sameRefs, uniqueRefs } from "@/lib/journal";
 import { linkBus } from "@/lib/links/bus";
@@ -60,9 +62,17 @@ export interface Knowledge {
 }
 
 const TEXT_DELAY = 600;
+/** After a save gave up, the text is tried again this much later (and at once on blur, hide or leaving). */
+const RETRY_LATER = 15000;
 
 /** Blocks, tags and links of one note, plus the actions the text view and block sheet use. */
-export function useKnowledge(noteId: string, enabled: boolean, notify: (message: string) => void): Knowledge {
+export function useKnowledge(
+  noteId: string,
+  enabled: boolean,
+  notify: (message: string) => void,
+  /** Tells the editor's saved indicator that a paragraph save is being retried, gave up, or recovered. */
+  onSaveState?: (s: "retrying" | "error" | "recovered") => void,
+): Knowledge {
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [blockTags, setBlockTagsState] = useState<Record<string, string[]>>({});
   const [tags, setTags] = useState<TagWithCount[]>([]);
@@ -78,8 +88,10 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingText = useRef(new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>());
   const notifyRef = useRef(notify);
+  const saveStateRef = useRef(onSaveState);
   useEffect(() => {
     notifyRef.current = notify;
+    saveStateRef.current = onSaveState;
   });
 
   const applyLinks = useCallback(async (l: Link[]) => {
@@ -172,15 +184,26 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     [noteId],
   );
 
+  /** Returns false when the text could not be saved (the caller keeps it queued). */
   const writeText = useCallback(
-    async (blockId: string, text: string) => {
+    async (blockId: string, text: string): Promise<boolean> => {
+      let retried = false;
       try {
-        await getKnowledgeStore().updateBlock(blockId, { text });
+        await withRetry(() => getKnowledgeStore().updateBlock(blockId, { text }), {
+          onRetry: () => {
+            retried = true;
+            saveStateRef.current?.("retrying");
+          },
+        });
       } catch (err) {
         console.error(err);
-        notifyRef.current("Could not save your edit");
-        return;
+        saveStateRef.current?.("error");
+        notifyRef.current("Could not save your edit. It will be tried again");
+        return false;
       }
+      if (retried) saveStateRef.current?.("recovered");
+      // Stored: the synchronous copy is no longer needed (unless the user typed more meanwhile).
+      clearDraft("block", blockId, text);
       await syncVerseRefs([{ id: blockId, text }]);
       // [[wikilinks]] in the text drive the links table.
       const prev = savedText.current.get(blockId) ?? "";
@@ -193,23 +216,47 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
       } catch (err) {
         console.error("link sync failed", err);
       }
+      return true;
     },
     [syncVerseRefs, noteId, applyLinks],
   );
+
+  /** Save one pending text; when that fails keep it queued and try again later (and on blur / leaving). */
+  const persistRef = useRef<(blockId: string, text: string) => Promise<void>>(async () => {});
+  const persistText = useCallback(
+    async (blockId: string, text: string) => {
+      const ok = await writeText(blockId, text);
+      if (ok) return;
+      if (pendingText.current.has(blockId)) return; // newer text is already waiting
+      const timer = setTimeout(() => {
+        const p = pendingText.current.get(blockId);
+        if (!p) return;
+        pendingText.current.delete(blockId);
+        void persistRef.current(blockId, p.text);
+      }, RETRY_LATER);
+      pendingText.current.set(blockId, { text, timer });
+    },
+    [writeText],
+  );
+  useEffect(() => {
+    persistRef.current = persistText;
+  });
 
   const setText = useCallback(
     (blockId: string, text: string) => {
       blocksRef.current = blocksRef.current.map((b) => (b.id === blockId ? { ...b, text } : b));
       setBlocks(blocksRef.current);
+      // Synchronous copy first: a reload inside the debounce window cannot lose the edit.
+      stashDraft("block", blockId, text);
       const prev = pendingText.current.get(blockId);
       if (prev) clearTimeout(prev.timer);
       const timer = setTimeout(() => {
         pendingText.current.delete(blockId);
-        void writeText(blockId, text);
+        void persistText(blockId, text);
       }, TEXT_DELAY);
       pendingText.current.set(blockId, { text, timer });
     },
-    [writeText],
+    [persistText],
   );
 
   const flushText = useCallback(async () => {
@@ -218,21 +265,30 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     await Promise.all(
       entries.map(([id, p]) => {
         clearTimeout(p.timer);
-        return writeText(id, p.text);
+        return persistText(id, p.text);
       }),
     );
-  }, [writeText]);
+  }, [persistText]);
 
   // Do not lose an edit when leaving the note or hiding the tab.
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") void flushText();
+    const onHide = (e?: Event) => {
+      if (e?.type === "visibilitychange" && document.visibilityState !== "hidden") return;
+      void flushText();
+    };
+    // Leaving a paragraph saves it at once.
+    const onBlur = (e: FocusEvent) => {
+      if (e.target instanceof HTMLTextAreaElement) void flushText();
     };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onHide);
+    document.addEventListener("focusout", onBlur);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("beforeunload", onHide);
+      document.removeEventListener("focusout", onBlur);
       void flushText();
     };
   }, [flushText]);

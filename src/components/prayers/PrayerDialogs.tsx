@@ -4,6 +4,7 @@ import { HwInput, HwTextarea } from "@/components/handwriting/HandwritingField";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
 import { useExit } from "@/lib/motion";
+import { imeEnterGuard } from "@/lib/ime";
 
 function Modal({ title, onClose, closing, children }: { title: string; onClose(): void; closing: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,6 +51,42 @@ function Actions({ onCancel, confirm, disabled }: { onCancel(): void; confirm: s
   );
 }
 
+/**
+ * Runs a dialog's save. The dialog stays open (and keeps its text) until the save succeeds; a failure shows
+ * the message inline. `save` should throw an Error whose message says what went wrong.
+ */
+function useSubmit<T>(save: (v: T) => Promise<void> | void, done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const submit = async (v: T) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await save(v);
+      done();
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error && err.message ? err.message : "Could not save. Your text is still here, try again");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  return { busy, error, submit };
+}
+
+function ErrorLine({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <p role="alert" data-testid="dialog-error" className="m-0 text-sm text-[#FF7B72]">
+      {error}
+    </p>
+  );
+}
+
 /** "Mark answered" with an optional note about how God answered. */
 export function AnsweredDialog({
   prayerText,
@@ -57,18 +94,20 @@ export function AnsweredDialog({
   onClose: close,
 }: {
   prayerText: string;
-  onSave(note: string | null): void;
+  onSave(note: string | null): Promise<void> | void;
   onClose(): void;
 }) {
   const [note, setNote] = useState("");
   const id = useId();
   const { closing, exit } = useExit();
   const onClose = () => exit(close);
-  const onSave = (n: string | null) => exit(() => save(n));
+  const { busy, error, submit } = useSubmit(save, () => exit(close));
+  const onSave = (n: string | null) => void submit(n);
   return (
     <Modal title="Mark as answered" onClose={onClose} closing={closing}>
       <form
         className="flex flex-col gap-3"
+        onKeyDown={imeEnterGuard}
         onSubmit={(e) => {
           e.preventDefault();
           onSave(note.trim() || null);
@@ -88,7 +127,8 @@ export function AnsweredDialog({
           placeholder="He got the offer on Friday. Thank You, Lord."
           className={`${field} resize-none py-2.5 leading-5`}
         />
-        <Actions onCancel={onClose} confirm="Mark answered" />
+        <ErrorLine error={error} />
+        <Actions onCancel={onClose} confirm={busy ? "Saving…" : "Mark answered"} disabled={busy} />
       </form>
     </Modal>
   );
@@ -105,7 +145,7 @@ export function PrayerEditDialog({
   mode: "add" | "edit";
   initial?: { text: string; category: string | null };
   categories: string[];
-  onSave(v: { text: string; category: string | null }): void;
+  onSave(v: { text: string; category: string | null }): Promise<void> | void;
   onClose(): void;
 }) {
   const [text, setText] = useState(initial?.text ?? "");
@@ -115,11 +155,13 @@ export function PrayerEditDialog({
   const clean = category.trim();
   const { closing, exit } = useExit();
   const onClose = () => exit(close);
-  const onSave = (v: { text: string; category: string | null }) => exit(() => save(v));
+  const { busy, error, submit } = useSubmit(save, () => exit(close));
+  const onSave = (v: { text: string; category: string | null }) => void submit(v);
   return (
     <Modal title={mode === "add" ? "New prayer request" : "Edit prayer"} onClose={onClose} closing={closing}>
       <form
         className="flex flex-col gap-3"
+        onKeyDown={imeEnterGuard}
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -171,7 +213,8 @@ export function PrayerEditDialog({
             })}
           </div>
         )}
-        <Actions onCancel={onClose} confirm={mode === "add" ? "Add prayer" : "Save"} disabled={!text.trim()} />
+        <ErrorLine error={error} />
+        <Actions onCancel={onClose} confirm={busy ? "Saving…" : mode === "add" ? "Add prayer" : "Save"} disabled={!text.trim() || busy} />
       </form>
     </Modal>
   );

@@ -16,6 +16,13 @@ import { renderPageForAI } from "@/lib/ai/render";
 import type { ReadBlock } from "@/lib/ai/types";
 import { useAuth } from "@/lib/auth";
 import { matchBlocks } from "@/lib/blocks";
+import { findVerseRefs } from "@/lib/bible/parse";
+import { clearDraft, stashDraft } from "@/lib/data/draftJournal";
+import { replayStashedDrafts } from "@/lib/data/replay";
+import { withRetry } from "@/lib/data/retry";
+import { sameRefs, uniqueRefs } from "@/lib/journal";
+import { syncBlockLinks, type LinkStore } from "@/lib/links/service";
+import { saveLabel } from "@/components/ui/SaveStatus";
 import {
   getDevotionalStore,
   getKnowledgeStore,
@@ -47,17 +54,20 @@ import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory,
 import { PAGE_WIDTH, type Stroke } from "@/lib/ink/types";
 import { SLICE_SIZE, mergeSliceBlocks, sliceStrokes, strokesMaxY } from "@/lib/journalLong";
 import { type PaperId, type PatternId } from "@/lib/paper";
+import { getSupabase } from "@/lib/supabase/client";
 import { getReader } from "@/lib/reader";
 import { ApplicationList, AsText, PassageBlock, PrayAlong, ReadingBlock, Rule, SectionHeading, SmallButton, WritingArea, toneOf } from "./parts";
 
 const SAVE_DELAY = 800;
 const APP_DELAY = 500;
 const TEXT_DELAY = 600;
+/** After a text save gave up, it is tried again this much later (and at once on blur, hide or leaving). */
+const TEXT_RETRY_LATER = 15000;
 const PEN_SIZE_KEY = "inkbrain:pen-size";
 const PAD = "px-5 min-[640px]:px-8";
 
 type Pages = Stroke[][];
-type SaveState = "saved" | "saving" | "error";
+type SaveState = "saved" | "saving" | "retrying" | "error";
 
 const wordKey = (id: string) => `inkbrain:devo:word:${id}`;
 const trackedKey = (id: string) => `inkbrain:devo:prayer-tracked:${id}`;
@@ -122,6 +132,8 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
   const appDirtyRef = useRef(false);
   const appTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingTextRef = useRef(new Map<string, string>());
+  /** Text of each "As text" paragraph as last stored and link-synced (what the next edit is diffed against). */
+  const savedTextRef = useRef(new Map<string, string>());
   const textTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readingRef = useRef(false);
   const toastId = useRef(0);
@@ -150,6 +162,9 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
       try {
         const store = getStore();
         storeRef.current = store;
+        // Edits that were typed but not saved when the page went away last time.
+        await replayStashedDrafts().catch(() => 0);
+        if (cancelled) return;
         const n = await store.getNote(noteId);
         const d = n ? await getDevotionalStore().getDevotionalByNote(noteId) : null;
         if (cancelled) return;
@@ -182,6 +197,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
         setTracked(lsGet(trackedKey(noteId)) === "1");
         setHeights(hs);
         setPageIds(ids);
+        savedTextRef.current = new Map(bl.map((b) => [b.id, b.text]));
         setBlocks(bl);
         setApp(d.application);
         setNote(n);
@@ -206,7 +222,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     const d = devoRef.current;
     if (!store || !d) return;
     const id = noteIdRef.current;
-    try {
+    const attempt = async () => {
       const pages = pagesRef.current;
       for (let i = 0; i < d.sections.length; i++) {
         const strokes = pages[i] ?? [];
@@ -226,6 +242,9 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
         savedHeightRef.current[i] = height;
         if (isNew) setPageIds(pageIdsRef.current.slice());
       }
+    };
+    try {
+      await withRetry(attempt, { onRetry: () => setSaveState("retrying") });
       const clean = d.sections.every((_, i) => savedRef.current[i] === (pagesRef.current[i] ?? []) && savedHeightRef.current[i] === heightsRef.current[i]);
       setSaveState(clean && !timerRef.current ? "saved" : "saving");
     } catch (err) {
@@ -260,8 +279,12 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     const d = devoRef.current;
     if (!appDirtyRef.current || !d) return;
     appDirtyRef.current = false;
+    const items = appRef.current;
     try {
-      await getDevotionalStore().updateApplication(d.id, dropBlankActions(appRef.current));
+      await withRetry(() => getDevotionalStore().updateApplication(d.id, dropBlankActions(items)), {
+        onRetry: () => setSaveState("retrying"),
+      });
+      if (appRef.current === items) clearDraft("app", d.id);
       setSaveState((s) => (s === "error" ? s : timerRef.current ? s : "saved"));
     } catch (err) {
       console.error("application save failed", err);
@@ -270,6 +293,11 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     }
   }, []);
 
+  /**
+   * Write the edited "As text" paragraphs, then keep their [[links]] and verse references in step (same as the
+   * Text view of a note). A paragraph that cannot be saved stays queued, the status says so, and it is tried again.
+   */
+  const flushTextRef = useRef<() => Promise<void>>(async () => {});
   const flushText = useCallback(async () => {
     if (textTimerRef.current) {
       clearTimeout(textTimerRef.current);
@@ -278,14 +306,47 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     const pending = Array.from(pendingTextRef.current.entries());
     pendingTextRef.current.clear();
     const k = getKnowledgeStore();
+    let failed = false;
     for (const [id, text] of pending) {
       try {
-        await k.updateBlock(id, { text });
+        await withRetry(() => k.updateBlock(id, { text }), { onRetry: () => setSaveState("retrying") });
       } catch (err) {
         console.error("text save failed", err);
+        failed = true;
+        // keep it queued unless the user already typed something newer
+        if (!pendingTextRef.current.has(id)) pendingTextRef.current.set(id, text);
+        continue;
+      }
+      clearDraft("block", id, text);
+      const prev = savedTextRef.current.get(id) ?? "";
+      savedTextRef.current.set(id, text);
+      try {
+        await syncBlockLinks(k as LinkStore, { id, note_id: noteIdRef.current }, prev, text);
+        const pstore = getPrayerStore();
+        const found = uniqueRefs(findVerseRefs(text));
+        const have = (await pstore.listVerseRefs(noteIdRef.current)).filter((r) => r.block_id === id);
+        if (!sameRefs(found, have)) await pstore.setBlockVerseRefs(id, found);
+      } catch (err) {
+        console.error("link or verse sync failed", err);
       }
     }
-  }, []);
+    if (failed) {
+      setSaveState("error");
+      showToast("error", "Could not save your edit. It will be tried again");
+      if (!textTimerRef.current) {
+        textTimerRef.current = setTimeout(() => {
+          textTimerRef.current = null;
+          void flushTextRef.current();
+        }, TEXT_RETRY_LATER);
+      }
+    } else if (pending.length > 0) {
+      setSaveState((s) => (s === "retrying" || s === "error" ? (timerRef.current ? "saving" : "saved") : s));
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    flushTextRef.current = flushText;
+  });
 
   const flushAll = useCallback(() => {
     void flush();
@@ -298,14 +359,25 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
       if (document.visibilityState === "hidden") flushAll();
     };
     const onPageHide = () => flushAll();
+    // Leaving a text field saves it at once.
+    const onBlur = (e: FocusEvent) => {
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) {
+        void flushText();
+        void flushApp();
+      }
+    };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
+    document.addEventListener("focusout", onBlur);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onPageHide);
+      document.removeEventListener("focusout", onBlur);
       flushAll();
     };
-  }, [flushAll]);
+  }, [flushAll, flushText, flushApp]);
 
   useEffect(() => () => setFocus(false), [setFocus]);
 
@@ -391,6 +463,8 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
   const changeApp = useCallback((next: ApplicationItem[]) => {
     appRef.current = next;
     appDirtyRef.current = true;
+    // Synchronous copy first: a reload inside the debounce window cannot lose the edit.
+    if (devoRef.current) stashDraft("app", devoRef.current.id, next);
     setApp(next);
     setSaveState("saving");
     if (appTimerRef.current) clearTimeout(appTimerRef.current);
@@ -415,6 +489,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
     (id: string, text: string) => {
       setBlocks((list) => list.map((b) => (b.id === id ? { ...b, text } : b)));
       pendingTextRef.current.set(id, text);
+      stashDraft("block", id, text);
       if (textTimerRef.current) clearTimeout(textTimerRef.current);
       textTimerRef.current = setTimeout(() => {
         textTimerRef.current = null;
@@ -484,7 +559,7 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
           .join("\n\n");
       } catch (err) {
         if (err instanceof AiError) {
-          if (err.code === "unauthorized") showToast("error", err.message, { href: "/sign-in/", label: "Sign in" });
+          if (err.code === "unauthorized") showToast("error", err.message, (getSupabase() ? { href: "/sign-in/", label: "Sign in" } : undefined));
           else showToast("error", err.message);
         } else {
           console.error(err);
@@ -635,9 +710,9 @@ export function DevotionalEditor({ noteId }: { noteId: string }) {
             role="status"
             aria-live="polite"
             data-testid="save-status"
-            className={`shrink-0 text-xs max-md:sr-only ${saveState === "error" ? "text-[#FF7B72]" : "text-[#9A9A9A]"}`}
+            className={`shrink-0 text-xs max-md:sr-only ${saveState === "error" ? "text-[#FF7B72]" : saveState === "retrying" ? "text-[#F2C46B]" : "text-[#9A9A9A]"}`}
           >
-            {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+            {saveLabel(saveState)}
           </span>
           <button
             type="button"

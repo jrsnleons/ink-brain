@@ -1,6 +1,6 @@
 // Local mode has no server search, so the client finds the excerpts itself and sends them with the question.
 import type { AskSource } from "@/lib/ai/types";
-import { extractKeywords } from "@/lib/data/searchUtil";
+import { extractKeywords, stripMarks } from "@/lib/data/searchUtil";
 import type { Block, SearchHit, SearchStore } from "@/lib/data/types";
 
 const MAX = 12;
@@ -40,7 +40,7 @@ export async function collectLocalSources(
     const id = h.block_id ?? `note:${h.note_id}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const stripped = h.snippet.replace(/\[\[|\]\]/g, "");
+    const stripped = stripMarks(h.snippet);
     const text = h.block_id ? (blocksByNote.get(h.note_id)?.get(h.block_id) ?? stripped) : `Note title: ${stripped}`;
     if (!text.trim()) continue;
     out.push({ id, note_id: h.note_id, note_title: h.note_title, block_id: h.block_id, text: text.slice(0, 1200) });
