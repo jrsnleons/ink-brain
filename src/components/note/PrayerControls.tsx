@@ -43,7 +43,7 @@ export function PrayerTrackForm(props: {
         e.preventDefault();
         onSubmit(clean || null);
       }}
-      className="flex flex-col gap-2 rounded-xl border p-3"
+      className="m-rise-in flex flex-col gap-2 rounded-xl border p-3"
       style={{ borderColor: tone.border, background: tone.field, color: tone.fg }}
     >
       <label htmlFor={id} className="text-xs font-medium" style={{ color: tone.muted }}>

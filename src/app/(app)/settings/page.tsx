@@ -23,11 +23,14 @@ function Switch(props: { label: string; hint: string; checked: boolean; disabled
       </span>
       <span
         aria-hidden="true"
-        className={`flex h-[26px] w-11 shrink-0 items-center rounded-[13px] p-[3px] transition-colors ${
-          props.checked ? "justify-end bg-accent" : "justify-start bg-[#2A2A2A]"
+        className={`m-chip flex h-[26px] w-11 shrink-0 items-center justify-start rounded-[13px] p-[3px] ${
+          props.checked ? "bg-accent" : "bg-[#2A2A2A]"
         }`}
       >
-        <span className="size-5 rounded-full bg-white" />
+        <span
+          className="size-5 rounded-full bg-white"
+          style={{ translate: props.checked ? "18px 0" : "0 0", transition: "translate var(--dur-2) var(--ease-pop)" }}
+        />
       </span>
     </button>
   );
@@ -158,7 +161,7 @@ function BibleSection() {
           return (
             <label
               key={t.id}
-              className={`flex h-11 flex-1 cursor-pointer items-center justify-center rounded-lg text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+              className={`m-chip flex h-11 flex-1 cursor-pointer items-center justify-center rounded-lg text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
                 on ? "bg-[#1F1F1F] text-white" : "text-text-muted hover:text-white"
               }`}
             >

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Prayer } from "@/lib/data";
 import { categoryColor, shortDate, waitedDays, waitedLabel } from "@/lib/prayers";
 import { MoreIcon } from "@/components/note/noteIcons";
@@ -77,6 +77,10 @@ function CardMenu({ prayer, onEdit, onAnswer, onReopen, onDelete }: Pick<Props, 
 
 type Props = {
   prayer: Prayer;
+  /** Entrance motion for this card (stagger on first load, scale-in for a new one). */
+  motion?: { className?: string; style?: CSSProperties };
+  /** The card is leaving this list (answered or reopened): it collapses out. */
+  leaving?: boolean;
   source?: PrayerSource;
   onPrayed(): void;
   onAnswer(): void;
@@ -86,15 +90,32 @@ type Props = {
 };
 
 export function PrayerCard(props: Props) {
-  const { prayer: p, source, onPrayed, onAnswer, onReopen } = props;
+  const { prayer: p, source, onPrayed, onAnswer, onReopen, motion, leaving } = props;
   const done = p.status === "answered";
+  const ref = useRef<HTMLLIElement>(null);
+  // Tapping "I prayed" pops the heart and ticks the count; neither plays on first render.
+  const [beat, setBeat] = useState(0);
+  const [lastCount, setLastCount] = useState(p.prayed_count);
+  if (lastCount !== p.prayed_count) {
+    setLastCount(p.prayed_count);
+    setBeat((b) => b + 1);
+  }
+  // The collapse animates height from the card's current height (set before it paints).
+  useLayoutEffect(() => {
+    if (leaving && ref.current) ref.current.style.setProperty("--m-h", `${ref.current.offsetHeight}px`);
+  }, [leaving]);
   const color = p.category ? categoryColor(p.category) : null;
   const waited = waitedDays(p);
   return (
     <li
+      ref={ref}
       data-testid="prayer-card"
       data-status={p.status}
-      className="flex gap-3 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3.5 md:gap-3.5 md:px-4"
+      data-leaving={leaving ? "" : undefined}
+      className={`flex gap-3 rounded-[14px] border border-[#1F1F1F] bg-[#0A0A0A] p-3.5 md:gap-3.5 md:px-4 ${
+        leaving ? "m-collapse" : (motion?.className ?? "")
+      }`}
+      style={leaving ? undefined : motion?.style}
     >
       <button
         type="button"
@@ -130,7 +151,13 @@ export function PrayerCard(props: Props) {
           )}
           <span>Since {shortDate(p.created_at)}</span>
           <span aria-hidden="true">·</span>
-          <span data-testid="prayed-count">Prayed {p.prayed_count}×</span>
+          <span data-testid="prayed-count">
+            Prayed{" "}
+            <span key={beat} className={`inline-block ${beat > 0 ? "m-tick" : ""}`}>
+              {p.prayed_count}
+            </span>
+            ×
+          </span>
           {p.block_id &&
             (source ? (
               <Link
@@ -150,7 +177,7 @@ export function PrayerCard(props: Props) {
               onClick={onPrayed}
               className="flex h-11 items-center gap-2 rounded-xl border border-[#2A2A2A] px-4 text-sm font-medium hover:bg-[#141414]"
             >
-              <span aria-hidden="true" className="text-[#F49AD0]">
+              <span key={beat} aria-hidden="true" className={`inline-block text-[#F49AD0] ${beat > 0 ? "m-pop" : ""}`}>
                 ♥
               </span>
               I prayed

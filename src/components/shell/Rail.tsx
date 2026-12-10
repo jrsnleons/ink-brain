@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { DevoIcon } from "@/components/devo/DevoIcon";
 import { useAuth } from "@/lib/auth";
 import { PAPERS, type PaperId } from "@/lib/paper";
+import { indicatorStyle, useIndicator } from "@/components/ui/useIndicator";
 import {
   CheckIcon,
   DeviceIcon,
@@ -25,6 +27,7 @@ type NavItem = { href: string; label: string; icon: ReactNode };
 const NAV: NavItem[] = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/journal/", label: "Journal", icon: <JournalIcon /> },
+  { href: "/devotional/", label: "Devotional", icon: <DevoIcon /> },
   { href: "/prayers/", label: "Prayers", icon: <PrayersIcon /> },
   { href: "/freeform/", label: "Freeform", icon: <FreeformIcon /> },
   { href: "/watch/", label: "Watch & write", icon: <WatchIcon /> },
@@ -46,8 +49,9 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-11 items-center gap-3 rounded-nav px-3 text-sm ${
-        active ? "bg-elevated font-semibold text-text-strong" : "font-medium text-text-muted hover:text-text"
+      data-active={active ? "true" : undefined}
+      className={`relative flex min-h-11 items-center gap-3 rounded-nav px-3 text-sm ${
+        active ? "font-semibold text-text-strong" : "font-medium text-text-muted hover:bg-surface hover:text-text"
       }`}
     >
       {item.icon}
@@ -60,12 +64,24 @@ export function Rail() {
   const pathname = usePathname();
   const { status } = useAuth();
   const synced = status === "signed-in";
+  const navRef = useRef<HTMLElement>(null);
+  const active = [...NAV, { href: "/settings/" }].find((i) => isActive(pathname, i.href))?.href ?? "";
+  const pill = useIndicator(navRef, active);
 
   return (
     <nav
+      ref={navRef}
       aria-label="Main"
-      className="hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 tab:flex"
+      className="relative hidden h-full w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-bg px-3.5 py-5 tab:flex"
     >
+      {/* One pill that slides to the active item (transform only). */}
+      <span
+        aria-hidden="true"
+        data-testid="rail-pill"
+        data-instant={pill.instant ? "" : undefined}
+        className="m-slider pointer-events-none absolute left-0 top-0 rounded-nav bg-elevated"
+        style={indicatorStyle(pill)}
+      />
       <div className="flex items-center gap-2.5 px-1.5">
         <Logo />
         <span className="font-serif text-[22px] font-semibold">Inkbrain</span>

@@ -12,6 +12,7 @@ import { createQuickNote, type LinkStore } from "@/lib/links/service";
 import { linksTo, normTitle, parseWikilinks } from "@/lib/links/parse";
 import { normalizeTagName, tagColor } from "@/lib/blocks";
 import { useFocusTrap } from "@/components/ui/useFocusTrap";
+import { DUR, exitMs, useChangedSinceMount, useExit, useExitList, useListMotion } from "@/lib/motion";
 import { CheckSmallIcon, CloseIcon, LinkIcon, PlusSmallIcon } from "./noteIcons";
 import { CHROME_TONE, PrayerHint, PrayerTrackForm } from "./PrayerControls";
 import { VerseList } from "./VerseList";
@@ -20,6 +21,41 @@ import type { Knowledge } from "./useKnowledge";
 const label = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#9A9A9A]";
 /** Keeps a 32px chip looking like the design while its touch target is 44px. */
 const HIT = "relative before:absolute before:-inset-x-1 before:-inset-y-[6px] before:content-['']";
+
+/** AI-suggested tag. Tapping the chip morphs it from dashed to filled, then the tag is added. */
+function SuggestedChip({ name, onAccept, onDismiss }: { name: string; onAccept(): void; onDismiss(): void }) {
+  const [accepted, setAccepted] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const c = tagColor({ name, color: null });
+  const accept = () => {
+    if (accepted) return;
+    setAccepted(true);
+    timer.current = window.setTimeout(onAccept, exitMs(DUR.base));
+  };
+  return (
+    <li className="flex items-center">
+      <button
+        type="button"
+        onClick={accept}
+        aria-label={`Add suggested tag ${name}`}
+        className={`${HIT} m-chip flex h-8 items-center gap-1.5 rounded-l-2xl border border-r-0 border-dashed pl-2.5 pr-1.5 text-[13px]`}
+        style={accepted ? { borderColor: "transparent", background: `${c}1F`, color: c } : { borderColor: "#4A4A4A", color: "#D6D6D6" }}
+      >
+        <PlusSmallIcon />#{name}
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={`Dismiss suggestion ${name}`}
+        className={`${HIT} m-chip flex h-8 w-8 items-center justify-center rounded-r-2xl border border-l-0 border-dashed hover:text-white`}
+        style={accepted ? { borderColor: "transparent", background: `${c}1F`, color: c } : { borderColor: "#4A4A4A", color: "#9A9A9A" }}
+      >
+        <CloseIcon size={12} />
+      </button>
+    </li>
+  );
+}
 
 function TagCombobox({ block, knowledge }: { block: Block; knowledge: Knowledge }) {
   const [q, setQ] = useState("");
@@ -197,6 +233,7 @@ function NotePicker({ block, currentNoteId, knowledge }: { block: Block; current
 
 function PrayerSection({ block, knowledge, titleId }: { block: Block; knowledge: Knowledge; titleId: string }) {
   const [open, setOpen] = useState(false);
+  const justTracked = useChangedSinceMount(block.is_prayer);
   return (
     <section aria-labelledby={`${titleId}-prayer`} className="flex flex-col gap-3 border-t border-[#1A1A1A] pt-4">
       <h3 id={`${titleId}-prayer`} className={`m-0 ${label}`}>
@@ -205,9 +242,9 @@ function PrayerSection({ block, knowledge, titleId }: { block: Block; knowledge:
       {block.is_prayer ? (
         <Link
           href="/prayers/"
-          className="flex min-h-12 items-center gap-3 rounded-xl border border-[#1C1C1C] bg-[#0D0D0D] px-3.5 text-sm"
+          className={`flex min-h-12 items-center gap-3 rounded-xl border border-[#1C1C1C] bg-[#0D0D0D] px-3.5 text-sm ${justTracked ? "m-pop-in" : ""}`}
         >
-          <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent">
+          <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent`}>
             <CheckSmallIcon size={12} />
           </span>
           <span className="flex-1">Tracked · open in Prayers</span>
@@ -259,7 +296,9 @@ export function BlockSheet(props: {
   knowledge: Knowledge;
   onClose(): void;
 }) {
-  const { block, refLabel, noteId, knowledge, onClose } = props;
+  const { block, refLabel, noteId, knowledge, onClose: closeNow } = props;
+  const { closing, exit } = useExit(240);
+  const onClose = useCallback(() => exit(closeNow), [exit, closeNow]);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -284,10 +323,12 @@ export function BlockSheet(props: {
   // [[Titles]] written in this paragraph that are not notes yet.
   const unresolved = parseWikilinks(block.text).filter((l) => !titles.resolve(l)).map((l) => l.target);
   const unresolvedUnique = unresolved.filter((t, i) => unresolved.findIndex((u) => normTitle(u) === normTitle(t)) === i);
+  const chips = useExitList(real, (t) => t.id);
+  const chipMotion = useListMotion(real.map((t) => t.id), "none");
 
   return (
     <div className="fixed inset-0 z-50" data-testid="block-sheet-root">
-      <div className="absolute inset-0 bg-black/60" aria-hidden="true" data-testid="block-sheet-backdrop" onClick={onClose} />
+      <div className="m-backdrop absolute inset-0 bg-black/60" aria-hidden="true" data-closing={closing ? "" : undefined} data-testid="block-sheet-backdrop" onClick={onClose} />
       <div
         ref={panelRef}
         role="dialog"
@@ -295,7 +336,8 @@ export function BlockSheet(props: {
         aria-labelledby={titleId}
         tabIndex={-1}
         data-testid="block-sheet"
-        className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-[18px] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[#1A1A1A] bg-[#050505] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_-16px_50px_rgba(0,0,0,0.9)] md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[360px] md:rounded-none md:border-l md:border-t-0 md:pb-5"
+        data-closing={closing ? "" : undefined}
+        className="m-sheet absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-[18px] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[#1A1A1A] bg-[#050505] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_-16px_50px_rgba(0,0,0,0.9)] md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[360px] md:rounded-none md:border-l md:border-t-0 md:pb-5"
       >
         <span aria-hidden="true" className="mx-auto -mt-2 h-1 w-10 shrink-0 rounded-full bg-[#2A2A2A] md:hidden" />
         <div className="flex items-center justify-between gap-3">
@@ -324,12 +366,12 @@ export function BlockSheet(props: {
           <h3 id={`${titleId}-tags`} className={`m-0 ${label}`}>
             Tags
           </h3>
-          {real.length > 0 ? (
+          {chips.length > 0 ? (
             <ul aria-label="Tags on this paragraph" className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-3 p-0">
-              {real.map((t) => {
+              {chips.map(({ item: t, leaving }) => {
                 const c = tagColor(t);
                 return (
-                  <li key={t.id}>
+                  <li key={t.id} className={leaving ? "m-leave" : chipMotion(t.id, 0).className}>
                     <button
                       type="button"
                       onClick={() => void knowledge.removeTag(block.id, t.id)}
@@ -353,24 +395,12 @@ export function BlockSheet(props: {
               <span className="text-xs text-[#9A9A9A]">Suggested by AI · never added without you</span>
               <ul aria-label="Suggested tags" className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-3 p-0">
                 {suggested.map((s) => (
-                  <li key={s} className="flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => void knowledge.acceptSuggestion(block.id, s)}
-                      aria-label={`Add suggested tag ${s}`}
-                      className={`${HIT} flex h-8 items-center gap-1.5 rounded-l-2xl border border-r-0 border-dashed border-[#4A4A4A] pl-2.5 pr-1.5 text-[13px] text-[#D6D6D6]`}
-                    >
-                      <PlusSmallIcon />#{s}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void knowledge.dismissSuggestion(block.id, s)}
-                      aria-label={`Dismiss suggestion ${s}`}
-                      className={`${HIT} flex h-8 w-8 items-center justify-center rounded-r-2xl border border-l-0 border-dashed border-[#4A4A4A] text-[#9A9A9A] hover:text-white`}
-                    >
-                      <CloseIcon size={12} />
-                    </button>
-                  </li>
+                  <SuggestedChip
+                    key={s}
+                    name={s}
+                    onAccept={() => void knowledge.acceptSuggestion(block.id, s)}
+                    onDismiss={() => void knowledge.dismissSuggestion(block.id, s)}
+                  />
                 ))}
               </ul>
             </div>

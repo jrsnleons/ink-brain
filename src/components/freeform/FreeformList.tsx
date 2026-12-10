@@ -7,6 +7,7 @@ import { PageTitle } from "@/components/shell/Placeholder";
 import { PlusIcon } from "@/components/shell/icons";
 import { useAuth } from "@/lib/auth";
 import { getStore, type Note } from "@/lib/data";
+import { staggerProps } from "@/lib/motion";
 import type { Stroke } from "@/lib/ink/types";
 import { PAPERS, type PaperId } from "@/lib/paper";
 import { CanvasThumb } from "./CanvasThumb";
@@ -110,9 +111,11 @@ export function FreeformList() {
       )}
 
       {items === null ? (
-        <p role="status" className="m-0 text-sm text-text-muted">
-          Loading…
-        </p>
+        <div role="status" aria-label="Loading canvases" className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="m-skeleton h-[200px] rounded-[14px] border border-[#262626] bg-[#0A0A0A]" />
+          ))}
+        </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[#262626] px-6 py-12 text-center">
           <p className="m-0 font-serif text-lg font-semibold">No canvases yet</p>
@@ -120,8 +123,8 @@ export function FreeformList() {
         </div>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3" data-testid="freeform-list">
-          {items.map(({ note, strokes }) => (
-            <li key={note.id}>
+          {items.map(({ note, strokes }, i) => (
+            <li key={note.id} {...staggerProps(i)}>
               <Link
                 href={`/note/?id=${encodeURIComponent(note.id)}`}
                 className="block overflow-hidden rounded-[14px] border border-[#262626] bg-[#0A0A0A] outline-none hover:border-[#3A3A3A] focus-visible:ring-2 focus-visible:ring-[#A78BFA]"

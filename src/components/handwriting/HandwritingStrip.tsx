@@ -6,6 +6,7 @@ import { drawStroke, drawStrokes } from "@/lib/ink/render";
 import { simplifyPoints } from "@/lib/ink/simplify";
 import type { InkPoint, Stroke } from "@/lib/ink/types";
 import { recognizeLine } from "@/lib/handwriting/recognize";
+import { DUR, useExit } from "@/lib/motion";
 import { markPenSeen, usePenSeen } from "./usePenSeen";
 
 /** Pause after the last pen-up before the strokes are read. */
@@ -61,6 +62,13 @@ export function HandwritingStrip(props: HandwritingStripProps) {
   useLayoutEffect(() => {
     propsRef.current = props;
     penSeenRef.current = penSeen;
+  });
+
+  // Closing plays a short exit animation, then the parent unmounts the strip.
+  const { closing, exit } = useExit(DUR.fast);
+  const closeRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    closeRef.current = () => exit(() => propsRef.current.onClose());
   });
 
   const [place, setPlace] = useState<Place | null>(null);
@@ -311,26 +319,26 @@ export function HandwritingStrip(props: HandwritingStripProps) {
     if (strokesRef.current.length > 0 && statusRef.current !== "unauth") {
       if (!(await convert())) return;
     }
-    props.onClose();
+    closeRef.current();
   };
 
   // Escape closes; a finger or mouse outside closes unless a pen is in use or ink is pending.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") propsRef.current.onClose();
+      if (e.key === "Escape") closeRef.current();
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (t && (panelRef.current?.contains(t) || anchor?.contains(t))) return;
       if (e.pointerType === "pen") {
         lastPenRef.current = Date.now();
-        propsRef.current.onClose();
+        closeRef.current();
         return;
       }
       const penBusy = Date.now() - lastPenRef.current < PEN_ACTIVE_MS || !!activeRef.current;
       const pending = strokesRef.current.length > 0 || convertingRef.current.size > 0;
       if (e.pointerType === "touch" && (penBusy || pending)) return;
-      propsRef.current.onClose();
+      closeRef.current();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown, true);
@@ -370,7 +378,8 @@ export function HandwritingStrip(props: HandwritingStripProps) {
       tabIndex={-1}
       data-testid="hw-strip"
       data-phone={place?.phone ? "1" : "0"}
-      className={`fixed z-[100] border border-[#262626] bg-[#000] p-2 text-[#EDEDED] shadow-[0_8px_32px_rgba(0,0,0,0.8)] outline-none ${
+      data-closing={closing ? "" : undefined}
+      className={`${place?.phone ? "m-modal-up" : "m-dialog"} fixed z-[100] border border-[#262626] bg-[#000] p-2 text-[#EDEDED] shadow-[0_8px_32px_rgba(0,0,0,0.8)] outline-none ${
         place?.phone ? "rounded-t-2xl border-b-0 pb-[max(8px,env(safe-area-inset-bottom))]" : "rounded-xl"
       }`}
       style={{ ...style, visibility: place ? "visible" : "hidden" }}
