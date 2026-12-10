@@ -39,7 +39,6 @@ export function useIndicator(containerRef: RefObject<HTMLElement | null>, key: s
 
   // The active item changed: slide.
   useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- measuring the DOM after layout
     measure(false);
   }, [key, measure]);
 
