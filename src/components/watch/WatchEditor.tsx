@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import { InkCanvas, type CanvasTool } from "@/components/canvas/InkCanvas";
-import { Toolbar, colorFor, sizeFor } from "@/components/canvas/Toolbar";
+import { Toolbar } from "@/components/canvas/Toolbar";
+import { useToolbarLayout } from "@/components/canvas/toolbarLayout";
+import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 import { useAuth } from "@/lib/auth";
 import { getStore, type Note, type NotesStore } from "@/lib/data";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, replacePresent, undoHistory, type History } from "@/lib/ink/history";
@@ -60,8 +62,8 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
   const [tool, setTool] = useState<CanvasTool>("pen");
-  const [colorSlot, setColorSlot] = useState(0);
-  const [sizeStep, setSizeStep] = useState(1);
+  const toolSettings = useToolSettings();
+  const { insets } = useToolbarLayout();
   const [penOnly, setPenOnly] = useState(true);
 
   const [showVideo, setShowVideo] = useState(true);
@@ -250,8 +252,9 @@ export function WatchEditor({ noteId }: { noteId: string }) {
   }, []);
 
   const pages = hist?.present;
-  const color = useMemo(() => (note ? colorFor(tool, note.paper, colorSlot) : undefined), [tool, note, colorSlot]);
-  const size = sizeFor(tool, sizeStep);
+  const style = toolStyle(tool === "highlighter" ? "highlighter" : "pen", toolSettings);
+  const color = style.color;
+  const size = style.width;
   const videoId = note?.video_url ? parseYouTubeId(note.video_url) : null;
 
   if (loadState === "loading") {
@@ -320,8 +323,12 @@ export function WatchEditor({ noteId }: { noteId: string }) {
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller">
-          <div className="mx-auto w-full max-w-[1100px] px-2 pb-28 pt-2 md:px-3 md:pt-3">
+        <div
+          className="h-full overflow-y-auto overscroll-contain"
+          data-testid="page-scroller"
+          style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}
+        >
+          <div className="mx-auto w-full max-w-[1100px] px-2 pb-6 pt-2 md:px-3 md:pt-3">
             {!videoId && (
               <p role="alert" className="mb-3 rounded-xl border border-[#5A2A2A] bg-[#1A0D0D] px-3 py-2 text-[13px] text-[#F5A3A3]">
                 This note has no valid YouTube link, so there is no video to show. You can still write.
@@ -369,28 +376,21 @@ export function WatchEditor({ noteId }: { noteId: string }) {
           </div>
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-2">
-          <div className="pointer-events-auto max-w-full">
-            <Toolbar
-              tool={tool}
-              onTool={setTool}
-              paper={note.paper}
-              onPaper={(paper) => patchNote({ paper })}
-              pattern={note.pattern}
-              onPattern={(pattern) => patchNote({ pattern })}
-              colorSlot={colorSlot}
-              onColorSlot={setColorSlot}
-              sizeStep={sizeStep}
-              onSizeStep={setSizeStep}
-              penOnly={penOnly}
-              onPenOnly={setPenOnly}
-              canUndo={canUndo(hist)}
-              canRedo={canRedo(hist)}
-              onUndo={undo}
-              onRedo={redo}
-            />
-          </div>
-        </div>
+        <Toolbar
+          floating
+          tool={tool}
+          onTool={setTool}
+          paper={note.paper}
+          onPaper={(paper) => patchNote({ paper })}
+          pattern={note.pattern}
+          onPattern={(pattern) => patchNote({ pattern })}
+          penOnly={penOnly}
+          onPenOnly={setPenOnly}
+          canUndo={canUndo(hist)}
+          canRedo={canRedo(hist)}
+          onUndo={undo}
+          onRedo={redo}
+        />
 
         {videoId && showVideo && (
           <VideoPip noteId={noteId} videoId={videoId} title={title} onPlayer={onPlayer} onClose={() => setShowVideo(false)} />

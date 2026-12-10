@@ -2,7 +2,7 @@
 
 import { HwInput } from "@/components/handwriting/HandwritingField";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AiError } from "@/lib/ai/client";
 import { renderPageForAI } from "@/lib/ai/render";
 import type { ReadBlock, ReadQuality } from "@/lib/ai/types";
@@ -44,11 +44,12 @@ import {
   undoHistory,
   type History,
 } from "@/lib/ink/history";
-import type { CanvasTool } from "./InkCanvas";
+import type { ViewTool } from "./InkCanvas";
 import { ViewportCanvas, type ViewApi } from "./ViewportCanvas";
 import { ViewHud } from "./ViewHud";
-import { Toolbar, colorFor, sizeFor } from "./Toolbar";
-import { DEFAULT_PEN_STEP, PEN_SIZES } from "@/lib/ink/render";
+import { Toolbar } from "./Toolbar";
+import { useToolbarLayout } from "./toolbarLayout";
+import { toolStyle, useToolSettings } from "@/lib/tools/settings";
 
 const SAVE_DELAY = 800;
 const AUTO_READ_DELAY = 4000;
@@ -66,24 +67,22 @@ function padPages(h: History<Pages>, count: number): History<Pages> {
   return replacePresent(h, [...h.present, ...extra]);
 }
 
-const PEN_SIZE_KEY = "inkbrain:pen-size";
 const VIEW_KEY = (id: string) => `inkbrain:view:${id}`;
 const LOCK_KEY = "inkbrain:view-lock";
 
-function loadView(noteId: string): { viewport: Viewport | null; rotate: boolean } {
+function loadView(noteId: string): Viewport | null {
   try {
     const raw = window.localStorage.getItem(VIEW_KEY(noteId));
-    if (!raw) return { viewport: null, rotate: false };
-    const o = JSON.parse(raw) as Record<string, unknown>;
-    return { viewport: parseViewport(o), rotate: o.rotate === true };
+    // Old saves may carry a rotation; parseViewport drops it (the canvas no longer rotates).
+    return raw ? parseViewport(JSON.parse(raw)) : null;
   } catch {
-    return { viewport: null, rotate: false };
+    return null;
   }
 }
 
-function saveView(noteId: string, viewport: Viewport | null, rotate: boolean): void {
+function saveView(noteId: string, viewport: Viewport | null): void {
   try {
-    window.localStorage.setItem(VIEW_KEY(noteId), JSON.stringify({ ...(viewport ?? {}), rotate }));
+    if (viewport) window.localStorage.setItem(VIEW_KEY(noteId), JSON.stringify(viewport));
   } catch {
     /* private mode or blocked storage: the view just is not remembered */
   }
@@ -105,17 +104,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [saveState, setSaveState] = useState<SaveState>("saved");
 
-  const [tool, setTool] = useState<CanvasTool>("pen");
-  const [colorSlot, setColorSlot] = useState(0);
-  const [sizeStep, setSizeStepState] = useState(DEFAULT_PEN_STEP);
-  const setSizeStep = useCallback((i: number) => {
-    setSizeStepState(i);
-    try {
-      window.localStorage.setItem(PEN_SIZE_KEY, String(i));
-    } catch {
-      /* not remembered */
-    }
-  }, []);
+  const [tool, setTool] = useState<ViewTool>("pen");
+  const toolSettings = useToolSettings();
+  const { insets } = useToolbarLayout();
   const [penOnly, setPenOnly] = useState(true);
 
   const [view, setViewState] = useState<View>(initialView);
@@ -134,9 +125,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const { focus, setFocus } = useFocusMode();
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [locked, setLockedState] = useState(false);
-  const [freeRotate, setFreeRotate] = useState(false);
   const viewportRef = useRef<Viewport | null>(null);
-  const freeRotateRef = useRef(false);
 
   const storeRef = useRef<NotesStore | null>(null);
   const pagesRef = useRef<Pages>([]);
@@ -209,17 +198,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         pagesRef.current = strokes;
         titleRef.current = { value: n.title, dirty: false };
         const saved = loadView(noteId);
-        viewportRef.current = saved.viewport;
-        freeRotateRef.current = saved.rotate;
-        setViewport(saved.viewport);
-        setFreeRotate(saved.rotate);
+        viewportRef.current = saved;
+        setViewport(saved);
         setLockedState(loadLock());
-        try {
-          const step = Number(window.localStorage.getItem(PEN_SIZE_KEY));
-          if (Number.isInteger(step) && step >= 0 && step < PEN_SIZES.length) setSizeStepState(step);
-        } catch {
-          /* default size */
-        }
         setDearGodOn(n.type === "journal" && getDearGod(noteId));
         setNote(n);
         setTitle(n.title);
@@ -593,13 +574,7 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   const onViewportChange = useCallback((v: Viewport) => {
     viewportRef.current = v;
     setViewport(v);
-    saveView(noteIdRef.current, v, freeRotateRef.current);
-  }, []);
-
-  const onAllowRotate = useCallback((on: boolean) => {
-    freeRotateRef.current = on;
-    setFreeRotate(on);
-    saveView(noteIdRef.current, viewportRef.current, on);
+    saveView(noteIdRef.current, v);
   }, []);
 
   const setLocked = useCallback((on: boolean) => {
@@ -635,8 +610,9 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
   );
 
   const pages = hist?.present;
-  const color = useMemo(() => (note ? colorFor(tool, note.paper, colorSlot) : undefined), [tool, note, colorSlot]);
-  const size = sizeFor(tool, sizeStep);
+  const style = toolStyle(tool === "highlighter" ? "highlighter" : "pen", toolSettings);
+  const color = style.color;
+  const size = style.width;
 
   if (loadState === "loading") {
     return (
@@ -833,6 +809,11 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
           </button>
         )}
         {view === "ink" ? (
+          <div
+            className="h-full"
+            style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}
+            data-testid="canvas-area"
+          >
           <ViewportCanvas
             mode={freeform ? "freeform" : "pages"}
             pages={freeform ? pages.slice(0, 1) : pages}
@@ -846,7 +827,6 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
             penOnly={penOnly}
             viewport={viewport}
             onViewportChange={onViewportChange}
-            allowRotate={freeform ? freeRotate : true}
             locked={locked}
             maxPageWidth={focus ? 860 : 1100}
             pageLabels={note.type === "journal" && !long}
@@ -885,13 +865,12 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
                 paper={note.paper}
                 locked={locked}
                 onLocked={setLocked}
-                allowRotate={freeform ? freeRotate : true}
-                onAllowRotate={onAllowRotate}
                 onAddPage={freeform || long ? undefined : () => addPage(info.api)}
                 strokes={pages[0]}
               />
             )}
           />
+          </div>
         ) : (
         <div className="h-full overflow-y-auto overscroll-contain" data-testid="page-scroller" onScroll={onScrollPages}>
             <div className="mx-auto w-full max-w-[900px] px-3 pb-12 pt-3">
@@ -924,28 +903,22 @@ export function NoteEditor({ noteId, initialView = "ink" }: { noteId: string; in
         )}
 
         {view === "ink" && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-2">
-            <div className="pointer-events-auto max-w-full">
-              <Toolbar
-                tool={tool}
-                onTool={setTool}
-                paper={note.paper}
-                onPaper={(paper) => patchNote({ paper })}
-                pattern={note.pattern}
-                onPattern={(pattern) => patchNote({ pattern })}
-                colorSlot={colorSlot}
-                onColorSlot={setColorSlot}
-                sizeStep={sizeStep}
-                onSizeStep={setSizeStep}
-                penOnly={penOnly}
-                onPenOnly={setPenOnly}
-                canUndo={canUndo(hist)}
-                canRedo={canRedo(hist)}
-                onUndo={undo}
-                onRedo={redo}
-              />
-            </div>
-          </div>
+          <Toolbar
+            floating
+            lasso
+            tool={tool}
+            onTool={setTool}
+            paper={note.paper}
+            onPaper={(paper) => patchNote({ paper })}
+            pattern={note.pattern}
+            onPattern={(pattern) => patchNote({ pattern })}
+            penOnly={penOnly}
+            onPenOnly={setPenOnly}
+            canUndo={canUndo(hist)}
+            canRedo={canRedo(hist)}
+            onUndo={undo}
+            onRedo={redo}
+          />
         )}
 
         <Toast toast={toast} onClose={closeToast} />

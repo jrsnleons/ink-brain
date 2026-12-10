@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageTitle } from "@/components/shell/Placeholder";
+import { ConnectionSection } from "@/components/settings/ConnectionSection";
+import { PenToolsSection } from "@/components/settings/PenToolsSection";
 import { signOut, useAuth } from "@/lib/auth";
 import { TRANSLATIONS } from "@/lib/bible/types";
 import { DEFAULT_SETTINGS, getKnowledgeStore, getPrayerStore, type BibleTranslation, type Settings } from "@/lib/data";
@@ -236,6 +238,8 @@ export default function SettingsPage() {
       </section>
       <AiSection signedIn={status === "signed-in"} />
       <BibleSection />
+      <PenToolsSection />
+      <ConnectionSection />
       </div>
       <p className="text-sm text-text-muted">More settings arrive with the features they control.</p>
     </div>

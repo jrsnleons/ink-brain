@@ -5,12 +5,16 @@ import { PAPERS, type PaperId, type PatternId } from "@/lib/paper";
 import { PAGE_HEIGHT, PAGE_WIDTH, type InkPoint, type Stroke } from "@/lib/ink/types";
 import { drawBackground } from "@/lib/ink/pattern";
 import { INK_TOKEN, drawStroke, drawStrokes } from "@/lib/ink/render";
-import { ERASER_RADIUS, hitStrokesAlong } from "@/lib/ink/erase";
+import { eraseAreaAlong, hitStrokesAlong } from "@/lib/ink/erase";
+import { getToolSettings, setPenActivity, getPenActivity, toolStyle } from "@/lib/tools/settings";
+import { eraserRadius, resolveMode } from "@/lib/tools/stylus";
 import { simplifyPoints } from "@/lib/ink/simplify";
 import type { Viewport } from "@/lib/ink/types";
 import { ViewportCanvas } from "./ViewportCanvas";
 
 export type CanvasTool = "pen" | "highlighter" | "eraser";
+/** The movable-view canvas (ViewportCanvas) also has a lasso. */
+export type ViewTool = CanvasTool | "lasso";
 
 export interface InkCanvasProps {
   paper: PaperId;
@@ -26,12 +30,12 @@ export interface InkCanvasProps {
   strokeMeta?: () => Partial<Pick<Stroke, "video_time_s">>;
   /**
    * Pass a viewport (or null for the default fit-width view) to get the movable view: two fingers pan, pinch
-   * and twist; one finger pans when Pen only is on; wheel, Ctrl+wheel and keys + - 0 [ ] work too. The canvas
+   * (no rotation); one finger pans when Pen only is on; wheel, Ctrl+wheel and keys + - 0 work too. The canvas
    * then fills its parent (give it a height). Without this prop the page keeps its normal scrolling layout.
    */
   viewport?: Viewport | null;
   onViewportChange?(v: Viewport): void;
-  /** Allow twist-to-rotate and the rotate keys (default true). */
+  /** Ignored. The canvas no longer rotates; kept so older callers still compile. */
   allowRotate?: boolean;
   /** Zoom limits relative to fit-width (default 0.5 to 4). */
   minScale?: number;
@@ -54,6 +58,10 @@ interface Active {
   lastX: number;
   lastY: number;
   meta: Partial<Pick<Stroke, "video_time_s">>;
+  color: string;
+  size: number;
+  radius: number;
+  area: boolean;
 }
 
 interface Pan {
@@ -97,7 +105,6 @@ function ViewInkCanvas(props: InkCanvasProps) {
       strokeMeta={props.strokeMeta}
       viewport={props.viewport}
       onViewportChange={props.onViewportChange}
-      allowRotate={props.allowRotate ?? true}
       minScale={props.minScale}
       maxScale={props.maxScale}
       locked={props.locked}
@@ -208,7 +215,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
       ctx.fillStyle = PAPERS[p.paper].accent;
       ctx.globalAlpha = 0.15;
       ctx.beginPath();
-      ctx.arc(a.lastX, a.lastY, ERASER_RADIUS, 0, Math.PI * 2);
+      ctx.arc(a.lastX, a.lastY, a.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 0.8;
       ctx.stroke();
@@ -220,8 +227,8 @@ function ScrollInkCanvas(props: InkCanvasProps) {
       {
         id: "live",
         tool: a.mode,
-        color: strokeColor(a.mode, p),
-        size: strokeSize(a.mode, p),
+        color: a.color,
+        size: a.size,
         points: a.points,
       },
       { paper: p.paper },
@@ -267,8 +274,9 @@ function ScrollInkCanvas(props: InkCanvasProps) {
     if (e.pointerType === "mouse" && e.button !== 0 && !(e.buttons & 32)) return;
 
     e.preventDefault();
-    const penEraser = e.button === 5 || (e.buttons & 32) !== 0;
-    const mode: Mode = penEraser ? "eraser" : p.tool;
+    const ts = getToolSettings();
+    const { mode, byButton } = resolveMode({ pointerType: e.pointerType, button: e.button, buttons: e.buttons }, p.tool, ts);
+    const own = byButton && mode !== p.tool ? toolStyle(mode, ts) : null;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -286,17 +294,30 @@ function ScrollInkCanvas(props: InkCanvasProps) {
       lastX: x,
       lastY: y,
       meta: mode === "eraser" ? {} : (p.strokeMeta?.() ?? {}),
+      color: own ? own.color : strokeColor(mode, p),
+      size: own ? own.width : strokeSize(mode, p),
+      radius: eraserRadius(ts),
+      area: ts.eraserMode === "area",
     };
     if (mode === "eraser") eraseTo(activeRef.current, x, y);
+    setPenActivity({ drawing: true, strokes: getPenActivity().strokes + 1 });
     schedule();
   };
 
   const eraseTo = (a: Active, x: number, y: number) => {
-    const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, ERASER_RADIUS);
-    if (ids.length) {
-      const set = new Set(ids);
-      a.working = a.working.filter((s) => !set.has(s.id));
-      a.changed = true;
+    if (a.area) {
+      const res = eraseAreaAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (res.changed) {
+        a.working = res.strokes;
+        a.changed = true;
+      }
+    } else {
+      const ids = hitStrokesAlong(a.working, a.lastX, a.lastY, x, y, a.radius);
+      if (ids.length) {
+        const set = new Set(ids);
+        a.working = a.working.filter((s) => !set.has(s.id));
+        a.changed = true;
+      }
     }
     a.lastX = x;
     a.lastY = y;
@@ -348,6 +369,7 @@ function ScrollInkCanvas(props: InkCanvasProps) {
     const a = activeRef.current;
     if (!a || a.pointerId !== e.pointerId) return;
     activeRef.current = null;
+    setPenActivity({ drawing: false });
     const p = propsRef.current;
     if (a.mode === "eraser") {
       if (a.changed) {
@@ -358,8 +380,8 @@ function ScrollInkCanvas(props: InkCanvasProps) {
       const stroke: Stroke = {
         id: crypto.randomUUID(),
         tool: a.mode,
-        color: strokeColor(a.mode, p),
-        size: strokeSize(a.mode, p),
+        color: a.color,
+        size: a.size,
         points: simplifyPoints(a.points, 0.5),
         ...a.meta,
       };
