@@ -38,6 +38,7 @@ import {
   validateVerseRef,
 } from "./prayerUtil";
 import { foldEdges } from "./linkUtil";
+import { afterTitleSaved } from "@/lib/links/service";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -136,8 +137,13 @@ export class SupabaseStore implements NotesStore, KnowledgeStore, PrayerStore, S
     id: string,
     patch: Partial<Pick<Note, "title" | "paper" | "pattern" | "notebook_id">>,
   ): Promise<Note> {
+    const before = patch.title !== undefined ? await this.getNote(id) : null;
     const { data, error } = await this.db.from("notes").update(patch).eq("id", id).select(NOTE_COLS).single();
     fail(error);
+    // Renaming a note rewrites [[Old]] -> [[New]] in the paragraphs that link to it.
+    if (before && patch.title !== undefined && before.title !== patch.title) {
+      await afterTitleSaved(this, data as Note, before.title).catch((e) => console.error("link rewrite failed", e));
+    }
     return data as Note;
   }
 

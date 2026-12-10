@@ -39,6 +39,7 @@ import {
 } from "./prayerUtil";
 import { matchText, queryTerms } from "./searchUtil";
 import { foldEdges } from "./linkUtil";
+import { afterTitleSaved } from "@/lib/links/service";
 import { buildSections, cleanApplication, noteTitleFor, pageSpecs } from "@/lib/devo/sections";
 import type { PaperId, PatternId } from "@/lib/paper";
 
@@ -136,6 +137,10 @@ export class LocalStore implements NotesStore, KnowledgeStore, PrayerStore, Sear
     if (!existing) throw new Error("Note not found");
     const next: Note = { ...existing, ...patch, updated_at: now() };
     await set(id, next, this.s().notes);
+    // Renaming a note rewrites [[Old]] -> [[New]] in the paragraphs that link to it.
+    if (patch.title !== undefined && patch.title !== existing.title) {
+      await afterTitleSaved(this, next, existing.title).catch((e) => console.error("link rewrite failed", e));
+    }
     return next;
   }
 

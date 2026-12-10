@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { DUR, exitMs, useListMotion } from "@/lib/motion";
 import { getStore, type BibleTranslation, type Block, type Link, type Note, type Tag, type VerseRef } from "@/lib/data";
+import { linkBus } from "@/lib/links/bus";
 import { linksTo, normTitle } from "@/lib/links/parse";
 import { createQuickNote, type LinkStore } from "@/lib/links/service";
 import { PAPERS } from "@/lib/paper";
@@ -206,8 +207,8 @@ export function TextView(p: TextViewProps) {
                         <LinkSuggestions
                           titles={linkSuggestions}
                           exists={(t) => titles.index.has(normTitle(t))}
-                          onAccept={(t) => p.onAcceptLink?.(b.id, t)}
-                          onDismiss={(t) => p.onDismissLink?.(b.id, t)}
+                          onAccept={(t) => (p.onAcceptLink ?? ((id, x) => linkBus.emit({ type: "accept", blockId: id, title: x })))(b.id, t)}
+                          onDismiss={(t) => (p.onDismissLink ?? ((id, x) => linkBus.emit({ type: "dismiss", blockId: id, title: x })))(b.id, t)}
                           accent={paper.accent}
                           fg={paper.ink}
                         />

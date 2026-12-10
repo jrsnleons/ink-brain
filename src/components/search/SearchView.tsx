@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HwInput } from "@/components/handwriting/HandwritingField";
+import { GraphIcon } from "@/components/note/noteIcons";
 import { PageTitle } from "@/components/shell/Placeholder";
 import { SearchIcon } from "@/components/shell/icons";
 import { Segmented } from "@/components/ui/Segmented";
@@ -99,7 +100,16 @@ export function SearchView() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-[18px]">
-      <PageTitle>Search</PageTitle>
+      <div className="flex items-center gap-3">
+        <PageTitle>Search</PageTitle>
+        <Link
+          href="/graph/"
+          className="ml-auto flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-sm font-medium text-text"
+        >
+          <GraphIcon size={16} />
+          Graph
+        </Link>
+      </div>
 
       <label className="flex h-[52px] items-center gap-3 rounded-[14px] border-[1.5px] border-accent bg-surface px-[18px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
         <SearchIcon size={20} strokeWidth={2} className="shrink-0 text-text-muted" />

@@ -15,6 +15,7 @@ import {
 import { normalizeTagName } from "@/lib/blocks";
 import { findVerseRefs } from "@/lib/bible/parse";
 import { sameRefs, uniqueRefs } from "@/lib/journal";
+import { linkBus } from "@/lib/links/bus";
 import {
   acceptLinkSuggestion as acceptLinkSuggestionFor,
   dismissLinkSuggestion as dismissLinkSuggestionFor,
@@ -377,6 +378,15 @@ export function useKnowledge(noteId: string, enabled: boolean, notify: (message:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- freshBlock only uses stable callbacks
     [run, reload, flushText],
   );
+
+  // The text view and block sheet ask for link suggestions to be accepted or dismissed through the bus.
+  useEffect(() => {
+    if (!enabled) return;
+    return linkBus.on((a) => {
+      if (a.type === "accept") void acceptLinkSuggestion(a.blockId, a.title);
+      else void dismissLinkSuggestion(a.blockId, a.title);
+    });
+  }, [enabled, acceptLinkSuggestion, dismissLinkSuggestion]);
 
   return {
     verseRefs,

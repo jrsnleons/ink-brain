@@ -147,6 +147,19 @@ describe("rename rewriting", () => {
   });
 });
 
+describe("store-level rename", () => {
+  it("updateNote with a new title rewrites links, and a pending [[New]] gets its row", async () => {
+    const target = await mkNote("Old name");
+    const s = await mkWith("S", ["a [[Old name|old]] b"]);
+    await syncBlockLinks(store, s.blocks[0], "", s.blocks[0].text);
+    const waiting = await mkWith("W", ["see [[Future title]]"]);
+    await store.updateNote(target.id, { title: "Future title" });
+    expect((await store.listBlocks(s.note.id))[0].text).toBe("a [[Future title|old]] b");
+    expect((await store.listBacklinks(target.id)).map((b) => b.note_title).sort()).toEqual(["S", "W"]);
+    expect(waiting.note.id).toBeTruthy();
+  });
+});
+
 describe("listBacklinks / listNoteEdges", () => {
   it("lists blocks in other notes that link to a note or to one of its blocks", async () => {
     const target = await mkWith("Target", ["first", "second"]);

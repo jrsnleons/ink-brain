@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { NoteEditor } from "@/components/canvas/NoteEditor";
+import { InkLinksBar } from "@/components/links/InkLinksBar";
 import { DevotionalEditor } from "@/components/devo/DevotionalEditor";
 import { WatchEditor } from "@/components/watch/WatchEditor";
 import { useAuth } from "@/lib/auth";
@@ -45,7 +46,12 @@ function NoteRoute() {
   if (kind === null) return <div className="flex-1 bg-black" />;
   if (kind.video) return <WatchEditor key={id} noteId={id} />;
   if (kind.devo) return <DevotionalEditor key={id} noteId={id} />;
-  return <NoteEditor key={id} noteId={id} initialView={view} />;
+  return (
+    <>
+      <NoteEditor key={id} noteId={id} initialView={view} />
+      <InkLinksBar key={`links-${id}`} noteId={id} />
+    </>
+  );
 }
 
 export default function NotePage() {

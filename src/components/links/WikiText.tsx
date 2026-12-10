@@ -67,9 +67,9 @@ export function WikiText(props: WikiTextProps) {
         title={note ? undefined : "Not a note yet. Tap to create it"}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
+          suppressClick.current = false;
           if (e.pointerType === "mouse") return;
           const el = e.currentTarget;
-          suppressClick.current = false;
           clearTimeout(timers.current.press);
           timers.current.press = setTimeout(() => {
             suppressClick.current = true;
